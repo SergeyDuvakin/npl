@@ -1,0 +1,2555 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="НПЛ" />
+  <meta name="theme-color" content="#0C1017" />
+  <link rel="apple-touch-icon" href="./icon-192.png" />
+  <title>EFB Ми-8 — ИШР • Развороты • ПСР</title>
+  <!-- Tailwind CSS (с автономным фолбэком в кастомных стилях для полной офлайн-устойчивости) -->
+  <script src="./tailwind.js"></script>
+  <script>
+    if (typeof tailwind !== 'undefined') {
+      tailwind.config = {
+        theme: {
+          extend: {
+            fontFamily: {
+              sans: ['Inter', 'system-ui', '-apple-system', 'Segoe UI', 'Roboto', 'sans-serif'],
+              mono: ['JetBrains Mono', 'ui-monospace', 'SFMono-Regular', 'Consolas', 'monospace'],
+            },
+            colors: {
+              cockpit: {
+                950: '#06090e',
+                900: '#0c1017',
+                850: '#121822',
+                800: '#18202d',
+                700: '#253143',
+                600: '#384860',
+              },
+              amberHud: '#f59e0b',
+              cyanHud: '#22d3ee',
+              greenHud: '#10b981',
+              redHud: '#ef4444',
+            }
+          }
+        }
+      };
+    }
+  </script>
+  <style>
+    :root {
+      --bg-0: #06090e;
+      --bg-1: #0c1017;
+      --bg-2: #121822;
+      --bg-3: #18202d;
+      --line: #253143;
+      --line-soft: #1b2433;
+      --text-main: #e2e8f0;
+      --text-dim: #94a3b8;
+      --text-muted: #64748b;
+      --cyan: #22d3ee;
+      --amber: #f59e0b;
+      --green: #10b981;
+      --red: #ef4444;
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      background-color: var(--bg-0);
+      color: var(--text-main);
+      font-family: 'Inter', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+      -webkit-font-smoothing: antialiased;
+      overflow-x: hidden;
+    }
+
+    .font-num {
+      font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Consolas, monospace;
+      font-variant-numeric: tabular-nums;
+    }
+
+    /* Тонкий фоновый слой с силуэтом вертолёта Ми-8 и лёгким виньетированием */
+    .mi8-bg-layer {
+      position: fixed;
+      inset: 0;
+      z-index: 0;
+      pointer-events: none;
+      overflow: hidden;
+      background:
+        radial-gradient(circle at 78% 68%, rgba(34, 211, 238, 0.045) 0%, rgba(12, 16, 23, 0.15) 38%, rgba(6, 9, 14, 0.88) 82%, rgba(6, 9, 14, 0.96) 100%),
+        linear-gradient(180deg, rgba(6, 9, 14, 0.72) 0%, rgba(10, 14, 22, 0.55) 50%, rgba(6, 9, 14, 0.85) 100%);
+    }
+
+    .mi8-vignette {
+      position: fixed;
+      inset: 0;
+      z-index: 1;
+      pointer-events: none;
+      box-shadow: inset 0 0 110px 36px rgba(4, 6, 10, 0.82);
+    }
+
+    .app-foreground {
+      position: relative;
+      z-index: 2;
+    }
+
+    /* Автономные утилиты стиля на случай работы без CDN */
+    .hud-card {
+      background: linear-gradient(180deg, rgba(18, 24, 34, 0.90) 0%, rgba(12, 16, 23, 0.93) 100%);
+      border: 1px solid rgba(37, 49, 67, 0.92);
+      border-radius: 14px;
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.03);
+      backdrop-filter: blur(6px);
+    }
+
+    .hud-input {
+      background-color: rgba(6, 9, 14, 0.86);
+      border: 1px solid var(--line);
+      color: #f8fafc;
+      border-radius: 8px;
+      transition: border-color 0.15s ease, box-shadow 0.15s ease;
+    }
+
+    .hud-input:focus {
+      outline: none;
+      border-color: var(--cyan);
+      box-shadow: 0 0 0 2px rgba(34, 211, 238, 0.18);
+    }
+
+    .hud-input-amber:focus {
+      border-color: var(--amber);
+      box-shadow: 0 0 0 2px rgba(245, 158, 11, 0.18);
+    }
+
+    .nav-tab {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      padding: 10px 14px;
+      border-radius: 10px;
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--text-dim);
+      background: rgba(18, 24, 34, 0.72);
+      border: 1px solid rgba(37, 49, 67, 0.85);
+      cursor: pointer;
+      transition: all 0.15s ease;
+      min-height: 44px;
+      white-space: nowrap;
+      user-select: none;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    .hud-input {
+      min-height: 42px;
+    }
+
+    table .hud-input {
+      min-height: 38px;
+    }
+
+    .preset-btn {
+      min-height: 40px;
+      min-width: 44px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      white-space: nowrap;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    .nav-tab:hover {
+      color: #f8fafc;
+      border-color: var(--line-soft);
+      background: rgba(24, 32, 45, 0.95);
+    }
+
+    .nav-tab.is-active {
+      color: var(--cyan);
+      background: rgba(34, 211, 238, 0.13);
+      border-color: rgba(34, 211, 238, 0.65);
+      box-shadow: 0 0 16px rgba(34, 211, 238, 0.12);
+    }
+
+    /* Убираем стрелки у числовых полей */
+    input[type=number]::-webkit-inner-spin-button,
+    input[type=number]::-webkit-outer-spin-button {
+      -webkit-appearance: none;
+      margin: 0;
+    }
+    input[type=number] {
+      -moz-appearance: textfield;
+    }
+
+    /* Кастомный скроллбар */
+    ::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+    ::-webkit-scrollbar-track {
+      background: var(--bg-1);
+    }
+    ::-webkit-scrollbar-thumb {
+      background: var(--line);
+      border-radius: 3px;
+    }
+    ::-webkit-scrollbar-thumb:hover {
+      background: #384860;
+    }
+
+    @media (max-width: 640px) {
+      .nav-tab {
+        flex: 1 1 auto;
+        padding: 8px 10px;
+        font-size: 12px;
+      }
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col">
+
+  <!-- Фоновый слой с силуэтом Ми-8 (не перехватывает клики, низкая прозрачность) -->
+  <div class="mi8-bg-layer" aria-hidden="true">
+    <svg viewBox="0 0 1200 700" preserveAspectRatio="xMidYMid slice" class="w-full h-full opacity-[0.075]">
+      <defs>
+        <linearGradient id="mi8Grad" x1="0%" y1="0%" x2="100%" y2="100%">
+          <stop offset="0%" stop-color="#22d3ee" stop-opacity="0.9" />
+          <stop offset="60%" stop-color="#94a3b8" stop-opacity="0.65" />
+          <stop offset="100%" stop-color="#f59e0b" stop-opacity="0.45" />
+        </linearGradient>
+      </defs>
+      <!-- Координатная сетка дальнего плана -->
+      <g stroke="#22d3ee" stroke-opacity="0.14" stroke-width="0.8">
+        <line x1="0" y1="175" x2="1200" y2="175" />
+        <line x1="0" y1="350" x2="1200" y2="350" />
+        <line x1="0" y1="525" x2="1200" y2="525" />
+        <line x1="300" y1="0" x2="300" y2="700" />
+        <line x1="600" y1="0" x2="600" y2="700" />
+        <line x1="900" y1="0" x2="900" y2="700" />
+      </g>
+      <!-- Боковой силуэт вертолёта Ми-8 / Ми-8МТВ -->
+      <g transform="translate(340, 250) scale(0.92)" fill="url(#mi8Grad)" stroke="#22d3ee" stroke-opacity="0.35" stroke-width="1.2">
+        <!-- Несущий винт (ось и лопасти) -->
+        <rect x="295" y="18" width="14" height="32" rx="2" />
+        <line x1="45" y1="22" x2="565" y2="14" stroke="#22d3ee" stroke-opacity="0.55" stroke-width="3.5" stroke-linecap="round" />
+        <line x1="85" y1="12" x2="525" y2="24" stroke="#22d3ee" stroke-opacity="0.3" stroke-width="2" stroke-linecap="round" />
+
+        <!-- Фюзеляж и носовая кабина -->
+        <path d="M 155,148 C 165,95 215,62 285,54 L 405,54 C 445,56 472,76 485,102 L 515,112 C 526,116 530,126 525,138 L 510,152 L 455,162 L 195,165 Z" />
+        <!-- Остекление кабины пилотов -->
+        <path d="M 435,64 L 478,86 L 496,108 L 445,108 Z" fill="#06090e" fill-opacity="0.55" />
+        <line x1="458" y1="74" x2="465" y2="108" stroke="#22d3ee" stroke-opacity="0.4" stroke-width="1.2" />
+
+        <!-- Двигатели сверху фюзеляжа -->
+        <rect x="255" y="42" width="88" height="18" rx="7" />
+        <ellipse cx="342" cy="51" rx="4" ry="8" fill="#06090e" fill-opacity="0.45" />
+
+        <!-- Хвостовая балка и рулевая балка -->
+        <path d="M 195,115 L 35,88 L 22,94 L 24,106 L 195,142 Z" />
+        <!-- Стабилизатор на хвосте -->
+        <path d="M 38,94 L 18,76 L 30,74 L 54,96 Z" />
+        <!-- Рулевой винт (хвостовой) -->
+        <circle cx="24" cy="96" r="5" fill="#06090e" fill-opacity="0.5" />
+        <line x1="24" y1="62" x2="24" y2="130" stroke="#22d3ee" stroke-opacity="0.55" stroke-width="3" stroke-linecap="round" />
+
+        <!-- Колёсное шасси (носовая стойка и основные стойки) -->
+        <line x1="468" y1="154" x2="478" y2="196" stroke="url(#mi8Grad)" stroke-width="5" stroke-linecap="round" />
+        <circle cx="480" cy="202" r="11" fill="#06090e" fill-opacity="0.4" stroke="url(#mi8Grad)" stroke-width="4" />
+
+        <line x1="348" y1="162" x2="334" y2="198" stroke="url(#mi8Grad)" stroke-width="5.5" stroke-linecap="round" />
+        <line x1="362" y1="162" x2="374" y2="198" stroke="url(#mi8Grad)" stroke-width="4.5" stroke-linecap="round" />
+        <circle cx="332" cy="204" r="14" fill="#06090e" fill-opacity="0.4" stroke="url(#mi8Grad)" stroke-width="4.5" />
+      </g>
+    </svg>
+  </div>
+  <div class="mi8-vignette" aria-hidden="true"></div>
+
+  <!-- Контейнер уведомлений (без alert/confirm) -->
+  <div id="toast-container" class="app-foreground fixed top-3 left-3 right-3 sm:left-auto sm:right-4 z-50 flex flex-col gap-2 sm:max-w-sm pointer-events-none"></div>
+
+  <!-- Верхняя панель навигации EFB -->
+  <header class="app-foreground sticky top-0 z-30 bg-cockpit-900/95 backdrop-blur-md border-b border-cockpit-700/90 px-3 sm:px-6 py-2">
+    <div class="max-w-7xl mx-auto flex flex-col gap-2">
+      <div class="flex items-center justify-between gap-2 flex-nowrap">
+        <div class="flex items-center gap-2 min-w-0 flex-1">
+          <div class="w-9 h-9 rounded-lg bg-cyanHud/10 border border-cyanHud/40 flex items-center justify-center text-cyanHud shrink-0">
+            <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <circle cx="12" cy="12" r="9"></circle>
+              <polygon points="12,4 15,12 12,10 9,12" fill="currentColor"></polygon>
+              <line x1="12" y1="14" x2="12" y2="20"></line>
+            </svg>
+          </div>
+          <div class="min-w-0 flex-1">
+            <h1 class="text-sm sm:text-base font-bold tracking-wide text-slate-100 leading-tight truncate">
+              НПЛ · Ми-8 <span class="hidden sm:inline text-cyanHud font-normal">| Штурманские расчёты</span>
+            </h1>
+            <p class="text-[11px] text-slate-400 truncate">EFB офлайн • ИШР, Развороты, ПСР</p>
+          </div>
+        </div>
+
+        <div class="flex items-center gap-2 shrink-0">
+          <span class="hidden md:inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-cockpit-850/90 border border-cockpit-700 text-[11px] font-num text-greenHud">
+            <span class="w-1.5 h-1.5 rounded-full bg-greenHud"></span>
+            ОФЛАЙН / AUTO-SAVE
+          </span>
+          <button id="btn-reset-all" type="button" class="min-h-[40px] px-3 py-1.5 rounded-lg bg-cockpit-800 hover:bg-cockpit-700 border border-cockpit-600 text-slate-300 text-xs font-medium transition cursor-pointer whitespace-nowrap">
+            Сброс
+          </button>
+        </div>
+      </div>
+
+      <!-- Три вкладки в строгом порядке: 1. ИШР, 2. Развороты, 3. ПСР -->
+      <nav aria-label="Разделы расчётов" class="flex items-center gap-2 overflow-x-auto pb-0.5">
+        <button id="tab-ishr" type="button" data-tab="ishr" class="nav-tab is-active" aria-selected="true">
+          <span class="font-num text-xs opacity-75">01</span>
+          <span>ИШР</span>
+        </button>
+        <button id="tab-turns" type="button" data-tab="turns" class="nav-tab" aria-selected="false">
+          <span class="font-num text-xs opacity-75">02</span>
+          <span>Развороты</span>
+        </button>
+        <button id="tab-sar" type="button" data-tab="sar" class="nav-tab" aria-selected="false">
+          <span class="font-num text-xs opacity-75">03</span>
+          <span>ПСР</span>
+        </button>
+      </nav>
+    </div>
+  </header>
+
+  <!-- Основной контент -->
+  <main class="app-foreground flex-1 max-w-7xl w-full mx-auto px-3 sm:px-6 py-4 space-y-4">
+
+    <!-- ===================================================================== -->
+    <!-- ВКЛАДКА 1: ИШР (Инженерно-штурманский расчёт полёта с учётом ветра) -->
+    <!-- ===================================================================== -->
+    <section id="view-ishr" class="space-y-4">
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <div>
+          <h2 class="text-base sm:text-lg font-bold text-slate-100">ИШР — Инженерно-штурманский расчёт полёта</h2>
+          <p class="text-xs text-slate-400">Навигационный треугольник скоростей, ЛУР с учётом крена, средняя/требуемая Vпр и полётная коррекция ветра</p>
+        </div>
+        <div class="flex items-center gap-2">
+          <button id="btn-open-inflight" type="button" class="px-3 py-1.5 rounded-lg bg-amberHud/15 hover:bg-amberHud/25 border border-amberHud/50 text-amberHud text-xs font-semibold transition flex items-center gap-1.5 cursor-pointer min-h-[42px]">
+            <span>Коррекция в полёте</span>
+          </button>
+          <button id="btn-reset-ishr" type="button" class="px-2.5 py-1.5 rounded-lg bg-cockpit-800 hover:bg-cockpit-700 border border-cockpit-600 text-slate-300 text-xs font-medium transition cursor-pointer min-h-[42px]">
+            Пример маршрута
+          </button>
+        </div>
+      </div>
+
+      <!-- Предупреждение о сильном ветре или ограничениях -->
+      <div id="ishr-warning-banner" class="hidden rounded-xl border border-redHud/50 bg-redHud/10 px-4 py-2.5 text-xs sm:text-sm text-red-200 flex items-start gap-2.5">
+        <span class="font-bold text-redHud shrink-0">!</span>
+        <div id="ishr-warning-text"></div>
+      </div>
+
+      <!-- Сводка KPI маршрута -->
+      <div class="grid grid-cols-2 lg:grid-cols-5 gap-2.5 sm:gap-3">
+        <div class="hud-card p-3">
+          <div class="text-[10px] uppercase tracking-wider text-slate-400 font-semibold">Общее расстояние</div>
+          <div class="mt-1 flex items-baseline gap-1.5">
+            <span id="ishr-kpi-dist" class="text-xl sm:text-2xl font-bold font-num text-slate-100">0.0</span>
+            <span class="text-xs text-slate-400">км</span>
+          </div>
+          <div id="ishr-kpi-legs" class="text-[10px] text-slate-500 mt-0.5">0 этапов</div>
+        </div>
+
+        <div class="hud-card p-3">
+          <div class="text-[10px] uppercase tracking-wider text-slate-400 font-semibold">Расчётное время</div>
+          <div class="mt-1 flex items-baseline gap-1.5">
+            <span id="ishr-kpi-time" class="text-xl sm:text-2xl font-bold font-num text-cyanHud">00:00:00</span>
+          </div>
+          <div id="ishr-kpi-time-diff" class="text-[10px] mt-0.5 font-num text-slate-500">Цель не задана</div>
+        </div>
+
+        <div class="hud-card p-3 border-amberHud/30">
+          <div class="text-[10px] uppercase tracking-wider text-amberHud font-semibold">Средняя / Треб. Vпр</div>
+          <div class="mt-1 flex items-baseline gap-1.5">
+            <span id="ishr-kpi-req-ias" class="text-xl sm:text-2xl font-bold font-num text-amberHud">—</span>
+            <span id="ishr-kpi-req-ias-unit" class="text-xs text-amberHud/75">км/ч</span>
+          </div>
+          <div id="ishr-kpi-req-ias-sub" class="text-[10px] text-slate-400 mt-0.5">Средняя по маршруту</div>
+        </div>
+
+        <div class="hud-card p-3">
+          <div class="text-[10px] uppercase tracking-wider text-slate-400 font-semibold">Средняя путевая W</div>
+          <div class="mt-1 flex items-baseline gap-1.5">
+            <span id="ishr-kpi-avg-gs" class="text-xl sm:text-2xl font-bold font-num text-greenHud">0</span>
+            <span class="text-xs text-slate-400">км/ч</span>
+          </div>
+          <div class="text-[10px] text-slate-500 mt-0.5">С учётом ветра</div>
+        </div>
+
+        <div class="hud-card p-3 col-span-2 lg:col-span-1">
+          <div class="text-[10px] uppercase tracking-wider text-slate-400 font-semibold">Активный ветер</div>
+          <div class="mt-1 flex items-baseline gap-2">
+            <span id="ishr-kpi-wind-dir" class="text-xl sm:text-2xl font-bold font-num text-slate-100">000°</span>
+            <span id="ishr-kpi-wind-spd" class="text-sm font-num text-cyanHud">0 км/ч</span>
+          </div>
+          <div class="text-[10px] text-slate-400 mt-0.5 flex items-center justify-between">
+            <span id="ishr-kpi-wind-ms">0.0 м/с</span>
+            <span id="ishr-kpi-wind-source" class="px-1.5 py-0.5 rounded bg-cockpit-800 text-cyanHud font-semibold">ПРОГНОЗ</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Общие параметры + Схема маршрута -->
+      <div class="grid grid-cols-1 xl:grid-cols-12 gap-4">
+        <div class="xl:col-span-7 hud-card p-4 space-y-4">
+          <div class="flex items-center justify-between border-b border-cockpit-700/80 pb-2.5">
+            <h3 class="text-sm font-bold text-slate-100 flex items-center gap-2">
+              <span class="w-1.5 h-4 rounded-full bg-cyanHud"></span>
+              Общие параметры маршрута
+            </h3>
+            <span class="text-[11px] text-slate-400 font-num whitespace-nowrap shrink-0">ΔМ учёт в МК</span>
+          </div>
+
+          <div class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-3">
+            <div>
+              <label for="ishr-inp-ias" class="block text-[11px] font-medium text-slate-400 mb-1">Приборная скорость Vпр (км/ч)</label>
+              <input id="ishr-inp-ias" type="number" inputmode="decimal" min="40" max="2000" step="1" class="hud-input w-full px-3 py-2 text-sm font-num font-semibold text-amberHud" />
+            </div>
+
+            <div>
+              <label for="ishr-inp-target-time" class="block text-[11px] font-medium text-slate-400 mb-1">Время пролёта (чч:мм:сс)</label>
+              <div class="relative flex">
+                <input id="ishr-inp-target-time" type="text" placeholder="напр. 01:05:00" class="hud-input w-full px-3 py-2 text-sm font-num" />
+                <button id="ishr-btn-clear-time" type="button" class="absolute right-2 top-1/2 -translate-y-1/2 text-slate-500 hover:text-slate-200 text-xs px-1.5 cursor-pointer" title="Очистить целевое время">✕</button>
+              </div>
+            </div>
+
+            <div>
+              <label for="ishr-inp-bank" class="block text-[11px] font-medium text-slate-400 mb-1">Крен разворота γ (°)</label>
+              <div class="flex items-center gap-1.5">
+                <input id="ishr-inp-bank" type="number" inputmode="decimal" min="5" max="45" step="1" class="hud-input w-full px-3 py-2 text-sm font-num" />
+                <div class="flex gap-1 shrink-0">
+                  <button type="button" data-ishr-bank="15" class="ishr-bank-preset preset-btn px-2 py-2 rounded-md bg-cockpit-800 hover:bg-cockpit-700 border border-cockpit-600 text-[11px] font-num cursor-pointer">15°</button>
+                  <button type="button" data-ishr-bank="20" class="ishr-bank-preset preset-btn px-2 py-2 rounded-md bg-cockpit-800 hover:bg-cockpit-700 border border-cockpit-600 text-[11px] font-num cursor-pointer">20°</button>
+                  <button type="button" data-ishr-bank="30" class="ishr-bank-preset preset-btn px-2 py-2 rounded-md bg-cockpit-800 hover:bg-cockpit-700 border border-cockpit-600 text-[11px] font-num cursor-pointer">30°</button>
+                </div>
+              </div>
+            </div>
+
+            <div>
+              <div class="flex items-center justify-between mb-1">
+                <label for="ishr-inp-wind-dir" class="text-[11px] font-medium text-slate-400">Направление ветра (°)</label>
+                <button id="ishr-btn-wind-mode" type="button" class="text-[10px] font-semibold text-cyanHud hover:underline cursor-pointer">откуда дует</button>
+              </div>
+              <input id="ishr-inp-wind-dir" type="number" inputmode="decimal" min="0" max="360" step="1" class="hud-input w-full px-3 py-2 text-sm font-num" />
+            </div>
+
+            <div>
+              <div class="flex items-center justify-between mb-1">
+                <label for="ishr-inp-wind-spd" class="text-[11px] font-medium text-slate-400">Скорость ветра U</label>
+                <button id="ishr-btn-wind-unit" type="button" class="text-[10px] font-semibold text-cyanHud hover:underline cursor-pointer">км/ч</button>
+              </div>
+              <input id="ishr-inp-wind-spd" type="number" inputmode="decimal" min="0" max="500" step="0.5" class="hud-input w-full px-3 py-2 text-sm font-num" />
+            </div>
+
+            <div>
+              <label for="ishr-inp-mag-var" class="block text-[11px] font-medium text-slate-400 mb-1">Магн. склонение ΔМ (+E/-W)</label>
+              <input id="ishr-inp-mag-var" type="number" inputmode="decimal" min="-45" max="45" step="0.5" class="hud-input w-full px-3 py-2 text-sm font-num" />
+            </div>
+          </div>
+
+          <!-- Баннер активного фактического ветра -->
+          <div id="ishr-inflight-banner" class="hidden rounded-lg bg-amberHud/10 border border-amberHud/40 px-3 py-2 flex flex-wrap items-center justify-between gap-2 text-xs">
+            <div class="flex items-center gap-2">
+              <span class="w-2 h-2 rounded-full bg-amberHud"></span>
+              <span class="text-amberHud font-semibold">Активен фактический ветер</span>
+              <span id="ishr-inflight-details" class="text-slate-300 font-num"></span>
+            </div>
+            <button id="ishr-btn-revert-wind" type="button" class="px-2.5 py-1 rounded bg-cockpit-850 hover:bg-cockpit-700 border border-amberHud/40 text-amberHud font-medium cursor-pointer">
+              Откатить к прогнозу
+            </button>
+          </div>
+        </div>
+
+        <!-- SVG схема маршрута -->
+        <div class="xl:col-span-5 hud-card p-4 flex flex-col">
+          <div class="flex items-center justify-between border-b border-cockpit-700/80 pb-2 mb-2">
+            <h3 class="text-sm font-bold text-slate-100 flex items-center gap-2">
+              <span class="w-1.5 h-4 rounded-full bg-greenHud"></span>
+              Схема маршрута и ветра
+            </h3>
+            <span class="text-[10px] text-slate-400 font-num">СЕВЕР ↑ • АВТОМАСШТАБ</span>
+          </div>
+          <div class="relative flex-1 min-h-[210px] bg-cockpit-950/90 rounded-lg border border-cockpit-700/70 overflow-hidden flex items-center justify-center">
+            <svg id="ishr-route-svg" class="w-full h-full min-h-[210px]" viewBox="0 0 420 240" preserveAspectRatio="xMidYMid meet"></svg>
+          </div>
+        </div>
+      </div>
+
+      <!-- Конструктор этапов и ППМ -->
+      <div class="hud-card p-4">
+        <div class="flex flex-wrap items-center justify-between gap-2 border-b border-cockpit-700/80 pb-3 mb-3">
+          <div>
+            <h3 class="text-sm font-bold text-slate-100 flex items-center gap-2">
+              <span class="w-1.5 h-4 rounded-full bg-amberHud"></span>
+              Этапы и поворотные пункты маршрута (ППМ)
+            </h3>
+            <p class="text-[11px] text-slate-400 mt-0.5">ЗМПУ (°), расстояние S (км), опционально индивидуальная Vпр и крен γ° на этап.</p>
+          </div>
+          <button id="ishr-btn-add-leg" type="button" class="px-3.5 py-1.5 rounded-lg bg-greenHud/15 hover:bg-greenHud/25 border border-greenHud/50 text-greenHud text-xs font-semibold transition cursor-pointer min-h-[42px]">
+            + Добавить этап / ППМ
+          </button>
+        </div>
+
+        <div class="overflow-x-auto">
+          <table class="w-full text-left border-collapse min-w-[680px]">
+            <thead>
+              <tr class="text-[10px] uppercase tracking-wider text-slate-400 border-b border-cockpit-700">
+                <th class="py-2 px-2 w-10">#</th>
+                <th class="py-2 px-2">Этап / ППМ</th>
+                <th class="py-2 px-2 w-28">ЗМПУ (°)</th>
+                <th class="py-2 px-2 w-28">S, км</th>
+                <th class="py-2 px-2 w-28">Vпр (опц.)</th>
+                <th class="py-2 px-2 w-28">Крен γ° (опц.)</th>
+                <th class="py-2 px-2 w-32 text-right">Порядок</th>
+              </tr>
+            </thead>
+            <tbody id="ishr-editor-tbody" class="divide-y divide-cockpit-800/80"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- Список/таблица штурманских данных по каждому этапу -->
+      <div class="hud-card p-4">
+        <div class="flex flex-wrap items-center justify-between gap-2 border-b border-cockpit-700/80 pb-3 mb-3">
+          <div>
+            <h3 class="text-sm font-bold text-slate-100 flex items-center gap-2">
+              <span class="w-1.5 h-4 rounded-full bg-cyanHud"></span>
+              Расчёт по этапам полёта (ЗМПУ, ФМПУ, УС, W, ЛУР)
+            </h3>
+            <p class="text-[11px] text-slate-400 mt-0.5">ЛУР = (W² / (g·tg γ)) · tg(ΔУ/2) • Время до разворота t<sub class="text-[9px]">ЛУР</sub> = ЛУР / W</p>
+          </div>
+          <span class="text-[11px] font-num px-2 py-0.5 rounded bg-cockpit-800 border border-cockpit-700 text-slate-300">g = 9.81 м/с²</span>
+        </div>
+
+        <div class="overflow-x-auto">
+          <table class="w-full text-left border-collapse min-w-[940px]">
+            <thead>
+              <tr class="text-[10px] uppercase tracking-wider text-slate-400 border-b border-cockpit-700 bg-cockpit-900/70">
+                <th class="py-2.5 px-2.5">Этап / ППМ</th>
+                <th class="py-2.5 px-2 text-right">ЗМПУ°</th>
+                <th class="py-2.5 px-2 text-right">МК°</th>
+                <th class="py-2.5 px-2 text-right">ФМПУ°</th>
+                <th class="py-2.5 px-2 text-right">УС°</th>
+                <th class="py-2.5 px-2 text-right">Vпр</th>
+                <th class="py-2.5 px-2 text-right">W (км/ч)</th>
+                <th class="py-2.5 px-2 text-right">S (км)</th>
+                <th class="py-2.5 px-2 text-right">t этапа</th>
+                <th class="py-2.5 px-2 text-right">∑ t</th>
+                <th class="py-2.5 px-2 text-right">ΔУ° / γ°</th>
+                <th class="py-2.5 px-2 text-right">ЛУР (км)</th>
+                <th class="py-2.5 px-2.5 text-right">До разворота</th>
+              </tr>
+            </thead>
+            <tbody id="ishr-results-tbody" class="divide-y divide-cockpit-800/80 font-num text-xs sm:text-[13px]"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- ===================================================================== -->
+    <!-- ВКЛАДКА 2: РАЗВОРОТЫ (Штурманский калькулятор расчёта разворотов)    -->
+    <!-- ===================================================================== -->
+    <section id="view-turns" class="hidden space-y-4">
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <div>
+          <h2 class="text-base sm:text-lg font-bold text-slate-100">Развороты — Штурманский калькулятор маневрирования</h2>
+          <p class="text-xs text-slate-400">Угловая скорость ω, радиус R, длина дуги, время разворота и упреждение начала разворота до ППМ / ЛУР</p>
+        </div>
+        <button id="turns-btn-reset" type="button" class="px-2.5 py-1.5 rounded-lg bg-cockpit-800 hover:bg-cockpit-700 border border-cockpit-600 text-slate-300 text-xs font-medium transition cursor-pointer min-h-[42px]">
+          Сброс параметров
+        </button>
+      </div>
+
+      <!-- 4 карточки главных параметров разворота -->
+      <div class="grid grid-cols-2 lg:grid-cols-4 gap-2.5 sm:gap-3">
+        <div class="hud-card p-3">
+          <div class="text-[10px] uppercase tracking-wider text-slate-400 font-semibold">Радиус разворота R</div>
+          <div class="mt-1 flex items-baseline gap-1.5">
+            <span id="turns-out-radius" class="text-xl sm:text-2xl font-bold font-num text-cyanHud">0.00</span>
+            <span class="text-xs text-slate-400">км</span>
+          </div>
+          <div id="turns-out-radius-m" class="text-[10px] text-slate-500 mt-0.5 font-num">0 м</div>
+        </div>
+
+        <div class="hud-card p-3 border-amberHud/30">
+          <div class="text-[10px] uppercase tracking-wider text-amberHud font-semibold">Упреждение ЛУР</div>
+          <div class="mt-1 flex items-baseline gap-1.5">
+            <span id="turns-out-lur-km" class="text-xl sm:text-2xl font-bold font-num text-amberHud">0.00</span>
+            <span class="text-xs text-amberHud/80">км</span>
+          </div>
+          <div id="turns-out-lur-time" class="text-[10px] text-slate-300 mt-0.5 font-num">до ППМ: 0 с</div>
+        </div>
+
+        <div class="hud-card p-3">
+          <div class="text-[10px] uppercase tracking-wider text-slate-400 font-semibold">Время разворота t<sub>разв</sub></div>
+          <div class="mt-1 flex items-baseline gap-1.5">
+            <span id="turns-out-time" class="text-xl sm:text-2xl font-bold font-num text-greenHud">0.0</span>
+            <span class="text-xs text-slate-400">сек</span>
+          </div>
+          <div id="turns-out-arc" class="text-[10px] text-slate-500 mt-0.5 font-num">дуга: 0.00 км</div>
+        </div>
+
+        <div class="hud-card p-3">
+          <div class="text-[10px] uppercase tracking-wider text-slate-400 font-semibold">Угловая скорость ω</div>
+          <div class="mt-1 flex items-baseline gap-1.5">
+            <span id="turns-out-omega" class="text-xl sm:text-2xl font-bold font-num text-slate-100">0.0</span>
+            <span class="text-xs text-slate-400">°/с</span>
+          </div>
+          <div id="turns-out-rate-label" class="text-[10px] text-slate-500 mt-0.5 font-num">норма (3°/с): —</div>
+        </div>
+      </div>
+
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-4">
+        <!-- Ввод параметров разворота -->
+        <div class="lg:col-span-6 hud-card p-4 space-y-4">
+          <div class="border-b border-cockpit-700/80 pb-2.5">
+            <h3 class="text-sm font-bold text-slate-100 flex items-center gap-2">
+              <span class="w-1.5 h-4 rounded-full bg-amberHud"></span>
+              Исходные данные для расчёта разворота
+            </h3>
+          </div>
+
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label for="turns-inp-speed" class="block text-[11px] font-medium text-slate-400 mb-1">Путевая / возд. скорость V (км/ч)</label>
+              <input id="turns-inp-speed" type="number" inputmode="decimal" min="30" max="1500" step="1" class="hud-input w-full px-3 py-2 text-sm font-num font-semibold text-cyanHud" />
+              <div class="flex gap-1.5 mt-1.5">
+                <button type="button" data-turns-v="160" class="turns-v-preset preset-btn px-2 py-1 rounded bg-cockpit-800 hover:bg-cockpit-700 border border-cockpit-600 text-[11px] font-num cursor-pointer">160</button>
+                <button type="button" data-turns-v="200" class="turns-v-preset preset-btn px-2 py-1 rounded bg-cockpit-800 hover:bg-cockpit-700 border border-cockpit-600 text-[11px] font-num cursor-pointer">200</button>
+                <button type="button" data-turns-v="240" class="turns-v-preset preset-btn px-2 py-1 rounded bg-cockpit-800 hover:bg-cockpit-700 border border-cockpit-600 text-[11px] font-num cursor-pointer">240</button>
+              </div>
+            </div>
+
+            <div>
+              <label for="turns-inp-bank" class="block text-[11px] font-medium text-slate-400 mb-1">Угол крена γ (°)</label>
+              <input id="turns-inp-bank" type="number" inputmode="decimal" min="5" max="50" step="0.5" class="hud-input w-full px-3 py-2 text-sm font-num font-semibold text-amberHud" />
+              <div class="flex gap-1.5 mt-1.5">
+                <button type="button" data-turns-g="10" class="turns-g-preset preset-btn px-2 py-1 rounded bg-cockpit-800 hover:bg-cockpit-700 border border-cockpit-600 text-[11px] font-num cursor-pointer">10°</button>
+                <button type="button" data-turns-g="15" class="turns-g-preset preset-btn px-2 py-1 rounded bg-cockpit-800 hover:bg-cockpit-700 border border-cockpit-600 text-[11px] font-num cursor-pointer">15°</button>
+                <button type="button" data-turns-g="20" class="turns-g-preset preset-btn px-2 py-1 rounded bg-cockpit-800 hover:bg-cockpit-700 border border-cockpit-600 text-[11px] font-num cursor-pointer">20°</button>
+                <button type="button" data-turns-g="30" class="turns-g-preset preset-btn px-2 py-1 rounded bg-cockpit-800 hover:bg-cockpit-700 border border-cockpit-600 text-[11px] font-num cursor-pointer">30°</button>
+              </div>
+            </div>
+
+            <div>
+              <label for="turns-inp-angle" class="block text-[11px] font-medium text-slate-400 mb-1">Угол разворота ΔУ (°)</label>
+              <input id="turns-inp-angle" type="number" inputmode="decimal" min="1" max="360" step="1" class="hud-input w-full px-3 py-2 text-sm font-num font-semibold text-greenHud" />
+              <div class="flex gap-1.5 mt-1.5">
+                <button type="button" data-turns-a="45" class="turns-a-preset preset-btn px-2 py-1 rounded bg-cockpit-800 hover:bg-cockpit-700 border border-cockpit-600 text-[11px] font-num cursor-pointer">45°</button>
+                <button type="button" data-turns-a="90" class="turns-a-preset preset-btn px-2 py-1 rounded bg-cockpit-800 hover:bg-cockpit-700 border border-cockpit-600 text-[11px] font-num cursor-pointer">90°</button>
+                <button type="button" data-turns-a="180" class="turns-a-preset preset-btn px-2 py-1 rounded bg-cockpit-800 hover:bg-cockpit-700 border border-cockpit-600 text-[11px] font-num cursor-pointer">180°</button>
+                <button type="button" data-turns-a="360" class="turns-a-preset preset-btn px-2 py-1 rounded bg-cockpit-800 hover:bg-cockpit-700 border border-cockpit-600 text-[11px] font-num cursor-pointer">360°</button>
+              </div>
+            </div>
+
+            <div>
+              <label class="block text-[11px] font-medium text-slate-400 mb-1">Направление разворота</label>
+              <div class="grid grid-cols-2 gap-2">
+                <button id="turns-dir-left" type="button" data-turns-dir="L" class="min-h-[42px] py-2 px-3 rounded-lg border text-xs font-semibold cursor-pointer transition min-h-[42px]">
+                  ← Влево (L)
+                </button>
+                <button id="turns-dir-right" type="button" data-turns-dir="R" class="min-h-[42px] py-2 px-3 rounded-lg border text-xs font-semibold cursor-pointer transition min-h-[42px]">
+                  Вправо (R) →
+                </button>
+              </div>
+              <p class="text-[10px] text-slate-500 mt-1.5">ЛУР для угла до 180°: R·tg(ΔУ/2)</p>
+            </div>
+          </div>
+
+          <!-- Сводка контрольных значений -->
+          <div class="rounded-xl bg-cockpit-950/90 border border-cockpit-700/80 p-3 space-y-1.5 text-xs font-num">
+            <div class="flex justify-between">
+              <span class="text-slate-400">Нормальная перегрузка n<sub>y</sub>:</span>
+              <span id="turns-out-load" class="text-slate-100 font-semibold">1.035 g</span>
+            </div>
+            <div class="flex items-baseline justify-between gap-2">
+              <span class="text-slate-400">Разворот <span class="whitespace-nowrap">90° / 180°:</span></span>
+              <span id="turns-out-90-180" class="text-cyanHud font-semibold whitespace-nowrap">0.0 с / 0.0 с</span>
+            </div>
+            <div class="flex items-baseline justify-between gap-2">
+              <span class="text-slate-400">До ППМ (ЛУР):</span>
+              <span id="turns-out-lur-rem" class="text-amberHud font-semibold whitespace-nowrap">0.00 км (0 с)</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Наглядная схема разворота и ЛУР -->
+        <div class="lg:col-span-6 hud-card p-4 flex flex-col">
+          <div class="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 border-b border-cockpit-700/80 pb-2 mb-2">
+            <h3 class="text-sm font-bold text-slate-100 flex items-center gap-2">
+              <span class="w-1.5 h-4 rounded-full bg-cyanHud"></span>
+              Геометрия разворота и точка ЛУР
+            </h3>
+            <span id="turns-svg-badge" class="text-[10px] text-amberHud font-num">ЛУР: 0.00 км</span>
+          </div>
+          <div class="relative flex-1 min-h-[240px] bg-cockpit-950/90 rounded-lg border border-cockpit-700/70 overflow-hidden flex items-center justify-center">
+            <svg id="turns-svg" class="w-full h-full min-h-[240px]" viewBox="0 0 420 260" preserveAspectRatio="xMidYMid meet"></svg>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ===================================================================== -->
+    <!-- ВКЛАДКА 3: ПСР (Штурманский расчёт поисково-спасательных работ)      -->
+    <!-- ===================================================================== -->
+    <section id="view-sar" class="hidden space-y-4">
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <div>
+          <h2 class="text-base sm:text-lg font-bold text-slate-100">ПСР — Штурманский расчёт полёта на поиск</h2>
+          <p class="text-xs text-slate-400">Расширяющийся квадрат (Expanding Square) и параллельные галсы (Creeping Line / Parallel Track) с учётом ветра</p>
+        </div>
+        <button id="sar-btn-reset" type="button" class="px-2.5 py-1.5 rounded-lg bg-cockpit-800 hover:bg-cockpit-700 border border-cockpit-600 text-slate-300 text-xs font-medium transition cursor-pointer min-h-[42px]">
+          Сброс параметров ПСР
+        </button>
+      </div>
+
+      <!-- KPI сводка поиска -->
+      <div class="grid grid-cols-2 lg:grid-cols-4 gap-2.5 sm:gap-3">
+        <div class="hud-card p-3">
+          <div class="text-[10px] uppercase tracking-wider text-slate-400 font-semibold">Длина пути поиска</div>
+          <div class="mt-1 flex items-baseline gap-1.5">
+            <span id="sar-out-dist" class="text-xl sm:text-2xl font-bold font-num text-cyanHud">0.0</span>
+            <span class="text-xs text-slate-400">км</span>
+          </div>
+          <div id="sar-out-legs-count" class="text-[10px] text-slate-500 mt-0.5 font-num">0 участков</div>
+        </div>
+
+        <div class="hud-card p-3 border-amberHud/30">
+          <div class="text-[10px] uppercase tracking-wider text-amberHud font-semibold">Время поиска</div>
+          <div class="mt-1 flex items-baseline gap-1.5">
+            <span id="sar-out-time" class="text-xl sm:text-2xl font-bold font-num text-amberHud">00:00:00</span>
+          </div>
+          <div id="sar-out-avg-gs" class="text-[10px] text-slate-400 mt-0.5 font-num">ср. W: 0 км/ч</div>
+        </div>
+
+        <div class="hud-card p-3">
+          <div class="text-[10px] uppercase tracking-wider text-slate-400 font-semibold">Охват района поиска</div>
+          <div class="mt-1 flex items-baseline gap-1.5">
+            <span id="sar-out-area" class="text-xl sm:text-2xl font-bold font-num text-greenHud">0.0</span>
+            <span class="text-xs text-slate-400">км²</span>
+          </div>
+          <div id="sar-out-span" class="text-[10px] text-slate-500 mt-0.5 font-num">шаг S: 0.0 км</div>
+        </div>
+
+        <div class="hud-card p-3">
+          <div class="text-[10px] uppercase tracking-wider text-slate-400 font-semibold">Контрольный рубеж (50%)</div>
+          <div class="mt-1 flex items-baseline gap-1.5">
+            <span id="sar-out-half-time" class="text-xl sm:text-2xl font-bold font-num text-slate-100">00:00:00</span>
+          </div>
+          <div id="sar-out-half-dist" class="text-[10px] text-slate-500 mt-0.5 font-num">рубеж: 0.0 км</div>
+        </div>
+      </div>
+
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-4">
+        <!-- Параметры ПСР -->
+        <div class="lg:col-span-6 hud-card p-4 space-y-4">
+          <div class="border-b border-cockpit-700/80 pb-2.5 flex items-center justify-between">
+            <h3 class="text-sm font-bold text-slate-100 flex items-center gap-2">
+              <span class="w-1.5 h-4 rounded-full bg-greenHud"></span>
+              Параметры поисковой схемы
+            </h3>
+          </div>
+
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div class="sm:col-span-2">
+              <label class="block text-[11px] font-medium text-slate-400 mb-1">Тип схемы поиска</label>
+              <div class="grid grid-cols-2 gap-2">
+                <button id="sar-pattern-square" type="button" data-sar-pattern="square" class="min-h-[42px] py-2 px-3 rounded-lg border text-xs font-semibold cursor-pointer transition">
+                  Расширяющийся квадрат
+                </button>
+                <button id="sar-pattern-parallel" type="button" data-sar-pattern="parallel" class="min-h-[42px] py-2 px-3 rounded-lg border text-xs font-semibold cursor-pointer transition">
+                  Параллельные галсы
+                </button>
+              </div>
+            </div>
+
+            <div>
+              <label for="sar-inp-ias" class="block text-[11px] font-medium text-slate-400 mb-1">Приборная скорость Vпр (км/ч)</label>
+              <input id="sar-inp-ias" type="number" inputmode="decimal" min="40" max="800" step="1" class="hud-input w-full px-3 py-2 text-sm font-num font-semibold text-amberHud" />
+            </div>
+
+            <div>
+              <label for="sar-inp-track" class="block text-[11px] font-medium text-slate-400 mb-1">Начальный / базовый МПУ (°)</label>
+              <input id="sar-inp-track" type="number" inputmode="decimal" min="0" max="360" step="1" class="hud-input w-full px-3 py-2 text-sm font-num text-cyanHud" />
+            </div>
+
+            <div>
+              <label for="sar-inp-spacing" class="block text-[11px] font-medium text-slate-400 mb-1">Шаг поиска S (км)</label>
+              <input id="sar-inp-spacing" type="number" inputmode="decimal" min="0.5" max="100" step="0.5" class="hud-input w-full px-3 py-2 text-sm font-num font-semibold text-greenHud" />
+            </div>
+
+            <div>
+              <label id="sar-lbl-size" for="sar-inp-size" class="block text-[11px] font-medium text-slate-400 mb-1">Число шагов / циклов (N)</label>
+              <input id="sar-inp-size" type="number" inputmode="decimal" min="1" max="30" step="1" class="hud-input w-full px-3 py-2 text-sm font-num" />
+            </div>
+
+            <div>
+              <label for="sar-inp-wind-dir" class="block text-[11px] font-medium text-slate-400 mb-1">Ветер откуда дует (°)</label>
+              <input id="sar-inp-wind-dir" type="number" inputmode="decimal" step="1" class="hud-input w-full px-3 py-2 text-sm font-num" />
+            </div>
+
+            <div>
+              <label for="sar-inp-wind-spd" class="block text-[11px] font-medium text-slate-400 mb-1">Скорость ветра (м/с)</label>
+              <input id="sar-inp-wind-spd" type="number" inputmode="decimal" step="0.5" class="hud-input w-full px-3 py-2 text-sm font-num" />
+            </div>
+
+            <div>
+              <label class="block text-[11px] font-medium text-slate-400 mb-1">Направление разворота</label>
+              <div class="grid grid-cols-2 gap-2">
+                <button id="sar-dir-left" type="button" data-sar-dir="L" class="min-h-[42px] py-2 px-3 rounded-lg border text-xs font-semibold cursor-pointer transition min-h-[42px]">
+                  ← Влево (L)
+                </button>
+                <button id="sar-dir-right" type="button" data-sar-dir="R" class="min-h-[42px] py-2 px-3 rounded-lg border text-xs font-semibold cursor-pointer transition min-h-[42px]">
+                  Вправо (R) →
+                </button>
+              </div>
+            </div>
+
+            <div>
+              <label for="sar-inp-bank" class="block text-[11px] font-medium text-slate-400 mb-1">Крен на разворотах γ (°)</label>
+              <div class="flex items-center gap-1.5">
+                <input id="sar-inp-bank" type="number" inputmode="decimal" step="0.5" class="hud-input w-full px-3 py-2 text-sm font-num font-semibold text-amberHud" />
+                <div class="flex gap-1 shrink-0">
+                  <button type="button" data-sar-bank="15" class="sar-bank-preset preset-btn px-2 py-2 rounded-md bg-cockpit-800 hover:bg-cockpit-700 border border-cockpit-600 text-[11px] font-num cursor-pointer">15°</button>
+                  <button type="button" data-sar-bank="20" class="sar-bank-preset preset-btn px-2 py-2 rounded-md bg-cockpit-800 hover:bg-cockpit-700 border border-cockpit-600 text-[11px] font-num cursor-pointer">20°</button>
+                  <button type="button" data-sar-bank="30" class="sar-bank-preset preset-btn px-2 py-2 rounded-md bg-cockpit-800 hover:bg-cockpit-700 border border-cockpit-600 text-[11px] font-num cursor-pointer">30°</button>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Предупреждения ПСР (мягкая валидация без блокировки ввода) -->
+          <div id="sar-warning-banner" class="hidden rounded-lg border border-amberHud/50 bg-amberHud/10 px-3 py-2 text-xs text-amber-200 flex items-start gap-2">
+            <span class="font-bold text-amberHud shrink-0">!</span>
+            <div id="sar-warning-text"></div>
+          </div>
+        </div>
+
+        <!-- Схема поиска ПСР -->
+        <div class="lg:col-span-6 hud-card p-4 flex flex-col">
+          <div class="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 border-b border-cockpit-700/80 pb-2 mb-2">
+            <h3 class="text-sm font-bold text-slate-100 flex items-center gap-2">
+              <span class="w-1.5 h-4 rounded-full bg-cyanHud"></span>
+              Схема поисковых галсов
+            </h3>
+            <span id="sar-svg-caption" class="text-[10px] text-cyanHud font-num">EXPANDING SQUARE</span>
+          </div>
+          <div class="relative flex-1 min-h-[240px] bg-cockpit-950/90 rounded-lg border border-cockpit-700/70 overflow-hidden flex items-center justify-center">
+            <svg id="sar-svg" class="w-full h-full min-h-[240px]" viewBox="0 0 420 260" preserveAspectRatio="xMidYMid meet"></svg>
+          </div>
+        </div>
+      </div>
+
+      <!-- Таблица участков поиска ПСР -->
+      <div class="hud-card p-4">
+        <div class="flex items-center justify-between border-b border-cockpit-700/80 pb-2.5 mb-3">
+          <h3 class="text-sm font-bold text-slate-100 flex items-center gap-2">
+            <span class="w-1.5 h-4 rounded-full bg-amberHud"></span>
+            Перечень галсов и участков поиска
+          </h3>
+          <span id="sar-table-summary" class="text-[11px] font-num text-slate-400"></span>
+        </div>
+        <div class="overflow-x-auto">
+          <table class="w-full text-left border-collapse min-w-[820px]">
+            <thead>
+              <tr class="text-[10px] uppercase tracking-wider text-slate-400 border-b border-cockpit-700 bg-cockpit-900/70">
+                <th class="py-2 px-2.5">Галс</th>
+                <th class="py-2 px-2">Тип участка</th>
+                <th class="py-2 px-2 text-right">МПУ°</th>
+                <th class="py-2 px-2 text-right">МК°</th>
+                <th class="py-2 px-2 text-right">УС°</th>
+                <th class="py-2 px-2 text-right">W (км/ч)</th>
+                <th class="py-2 px-2 text-right">Длина (км)</th>
+                <th class="py-2 px-2 text-right">Время</th>
+                <th class="py-2 px-2 text-right">ЛУР (км)</th>
+                <th class="py-2 px-2 text-right">t до разв.</th>
+                <th class="py-2 px-2.5 text-right">Нарастающее t</th>
+              </tr>
+            </thead>
+            <tbody id="sar-tbody" class="divide-y divide-cockpit-800/80 font-num text-xs sm:text-[13px]"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <footer class="text-center text-[11px] text-slate-500 py-3">
+      EFB Ми-8 • Автономный штурманский расчёт (ИШР, Развороты, ПСР). Все вычисления выполняются локально в браузере.
+    </footer>
+  </main>
+
+  <!-- Модальное окно: Коррекция в полёте (фактический ветер) -->
+  <div id="inflight-modal" class="fixed inset-0 z-40 hidden items-center justify-center bg-black/75 backdrop-blur-sm p-3 sm:p-6">
+    <div class="hud-card rounded-2xl max-w-lg w-full border-amberHud/40 max-h-[88dvh] flex flex-col overflow-hidden">
+      <div class="flex items-start justify-between gap-2 border-b border-cockpit-700 px-4 py-3.5 shrink-0">
+        <div class="min-w-0">
+          <h3 class="text-base font-bold text-amberHud leading-snug">Коррекция в полёте</h3>
+          <p class="text-xs text-slate-400 mt-0.5">Фактический ветер по измеренным Vпр, W и УС</p>
+        </div>
+        <button id="btn-close-inflight" type="button" aria-label="Закрыть" class="min-w-[40px] min-h-[40px] -mr-1.5 -mt-1 rounded-lg flex items-center justify-center text-slate-400 hover:text-slate-100 hover:bg-cockpit-800 cursor-pointer shrink-0">✕</button>
+      </div>
+
+      <div class="overflow-y-auto flex-1 px-4 py-3.5 space-y-3.5">
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div class="sm:col-span-2">
+            <label for="inf-leg-select" class="block text-[11px] font-medium text-slate-400 mb-1">Текущий этап (пересчёт с него и далее)</label>
+            <select id="inf-leg-select" class="hud-input w-full px-3 py-2 text-sm"></select>
+          </div>
+
+          <div class="grid grid-cols-2 gap-2.5 sm:contents">
+            <div>
+              <label for="inf-ias" class="block text-[11px] font-medium text-slate-400 mb-1">Vпр факт (км/ч)</label>
+              <input id="inf-ias" type="number" inputmode="decimal" min="40" max="2000" step="1" class="hud-input hud-input-amber w-full px-3 py-2 text-sm font-num" />
+            </div>
+
+            <div>
+              <label for="inf-gs" class="block text-[11px] font-medium text-slate-400 mb-1">W факт (км/ч)</label>
+              <input id="inf-gs" type="number" inputmode="decimal" min="10" max="2500" step="1" class="hud-input hud-input-amber w-full px-3 py-2 text-sm font-num" />
+            </div>
+          </div>
+
+          <div class="grid grid-cols-2 gap-2.5 sm:contents">
+            <div>
+              <label for="inf-da" class="block text-[11px] font-medium text-slate-400 mb-1">УС факт (° +/−)</label>
+              <input id="inf-da" type="number" inputmode="decimal" min="-60" max="60" step="0.5" class="hud-input hud-input-amber w-full px-3 py-2 text-sm font-num" placeholder="+6 / -4" />
+              <p class="text-[10px] text-slate-500 mt-1">+ вправо, − влево</p>
+            </div>
+
+            <div>
+              <label for="inf-elapsed" class="block text-[11px] font-medium text-slate-400 mb-1">Прошло с вылета</label>
+              <input id="inf-elapsed" type="text" inputmode="numeric" placeholder="чч:мм:сс" class="hud-input hud-input-amber w-full px-3 py-2 text-sm font-num" />
+              <p class="text-[10px] text-slate-500 mt-1">Для Vпр на остаток</p>
+            </div>
+          </div>
+        </div>
+
+        <div class="rounded-xl bg-cockpit-950 border border-cockpit-700 p-3 space-y-2">
+          <div class="flex items-baseline justify-between gap-2 text-xs">
+            <span class="text-slate-400 shrink-0">Прогноз:</span>
+            <span id="inf-prev-wind" class="font-num text-slate-300 text-right">—</span>
+          </div>
+          <div class="flex items-baseline justify-between gap-2 text-sm border-t border-cockpit-800 pt-2">
+            <span class="text-amberHud font-semibold shrink-0">Факт. ветер:</span>
+            <span id="inf-calc-wind" class="font-num font-bold text-cyanHud text-right">—</span>
+          </div>
+          <div class="text-xs text-slate-400 flex items-baseline justify-between gap-2">
+            <span class="shrink-0">Треб. Vпр на остаток:</span>
+            <span id="inf-calc-req-ias" class="font-num font-bold text-greenHud text-right whitespace-nowrap">—</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="flex items-center gap-2.5 border-t border-cockpit-700 px-4 py-3 bg-cockpit-900/95 shrink-0">
+        <button id="btn-cancel-inflight" type="button" class="min-h-[44px] px-4 py-2 rounded-lg bg-cockpit-800 hover:bg-cockpit-700 border border-cockpit-600 text-slate-300 text-xs font-medium cursor-pointer shrink-0">Отмена</button>
+        <button id="btn-apply-inflight" type="button" class="min-h-[44px] flex-1 px-4 py-2 rounded-lg bg-amberHud hover:bg-amber-400 text-cockpit-950 text-xs font-bold transition cursor-pointer whitespace-nowrap">
+          Применить ветер
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    /**
+     * Единый автономный модуль штурманских расчётов:
+     * 1) ИШР — инженерно-штурманский расчёт полёта с учётом ветра, ЛУР, средней/требуемой Vпр и коррекцией в полёте
+     * 2) Развороты — расчёт угловой скорости, радиуса, длины дуги, времени разворота и ЛУР
+     * 3) ПСР — расчёт схем поиска («расширяющийся квадрат» и «параллельные галсы»)
+     */
+
+    const STORAGE_KEY = 'efb_mi8_nav_suite_v1';
+    const deepClone = (obj) =>
+      typeof window.structuredClone === 'function' ? window.structuredClone(obj) : JSON.parse(JSON.stringify(obj));
+    const G = 9.81; // м/с²
+
+    const DEFAULT_ISHR = {
+      ias: 210,
+      windDirInput: 290,
+      windMode: 'from', // 'from' | 'to'
+      windSpeedInput: 32,
+      windUnit: 'kmh', // 'kmh' | 'ms'
+      bankDefault: 15,
+      magVar: 4,
+      targetTimeStr: '01:05:00',
+      inflight: {
+        active: false,
+        fromLegIndex: 0,
+        windFromDeg: 0,
+        windSpeedKmh: 0,
+        elapsedSec: null,
+        measuredIas: 210,
+        measuredGs: 210,
+        measuredDa: 0,
+      },
+      legs: [
+        { id: 1, name: 'ППМ-1 (Точка А)', zmpu: 45, dist: 54, ias: '', bank: '' },
+        { id: 2, name: 'ППМ-2 (Маяк)', zmpu: 120, dist: 62, ias: '', bank: '' },
+        { id: 3, name: 'ППМ-3 (Площадка)', zmpu: 215, dist: 48, ias: '', bank: '' },
+        { id: 4, name: 'ППМ-4 (Аэродром)', zmpu: 305, dist: 44, ias: '', bank: '' },
+      ],
+    };
+
+    const DEFAULT_TURNS = {
+      speedKmh: 210,
+      bankDeg: 15,
+      angleDeg: 90,
+      dir: 'R', // 'L' | 'R'
+    };
+
+    const DEFAULT_SAR = {
+      pattern: 'square', // 'square' | 'parallel'
+      ias: 185,
+      trackDeg: 30,
+      spacingKm: 4,
+      count: 6, // для 'square' — число шагов; для 'parallel' — число параллельных галсов
+      windFromDeg: 315,
+      windSpeedMs: 4, // скорость ветра в м/с (переводится в км/ч при расчёте)
+      dir: 'R', // 'R' (вправо) | 'L' (влево)
+      bankDeg: 15, // крен на разворотах γ (°)
+    };
+
+    const DEFAULT_APP = {
+      activeTab: 'ishr', // 'ishr' | 'turns' | 'sar'
+      ishr: deepClone(DEFAULT_ISHR),
+      turns: deepClone(DEFAULT_TURNS),
+      sar: deepClone(DEFAULT_SAR),
+    };
+
+    let appState = loadAppState();
+
+    // --- Базовые математические и штурманские функции ---
+    const deg2rad = (d) => (d * Math.PI) / 180;
+    const rad2deg = (r) => (r * 180) / Math.PI;
+    const norm360 = (a) => ((a % 360) + 360) % 360;
+    const norm180 = (a) => {
+      const x = norm360(a);
+      return x > 180 ? x - 360 : x;
+    };
+
+    function formatTimeShort(sec) {
+      if (!isFinite(sec) || sec < 0) return '--:--';
+      const total = Math.round(sec);
+      const h = Math.floor(total / 3600);
+      const m = Math.floor((total % 3600) / 60);
+      const s = total % 60;
+      const mm = String(m).padStart(2, '0');
+      const ss = String(s).padStart(2, '0');
+      return h > 0 ? `${String(h).padStart(2, '0')}:${mm}:${ss}` : `${mm}:${ss}`;
+    }
+
+    function formatTimeHMS(sec) {
+      if (!isFinite(sec) || sec < 0) return '--:--:--';
+      const total = Math.round(sec);
+      const h = Math.floor(total / 3600);
+      const m = Math.floor((total % 3600) / 60);
+      const s = total % 60;
+      return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
+    }
+
+    function parseTimeStr(str) {
+      if (!str || !str.trim()) return null;
+      const parts = str.trim().split(':').map(Number);
+      if (parts.some((p) => isNaN(p) || p < 0)) return null;
+      if (parts.length === 3) return parts[0] * 3600 + parts[1] * 60 + parts[2];
+      if (parts.length === 2) return parts[0] * 60 + parts[1];
+      if (parts.length === 1) return parts[0] * 60;
+      return null;
+    }
+
+    function escapeHtml(s) {
+      return String(s).replace(/[&<>"']/g, (c) => ({
+        '&': '&amp;',
+        '<': '&lt;',
+        '>': '&gt;',
+        '"': '&quot;',
+        "'": '&#39;',
+      }[c]));
+    }
+
+    function showToast(msg, type = 'info') {
+      const container = document.getElementById('toast-container');
+      const el = document.createElement('div');
+      const palette =
+        type === 'error'
+          ? 'bg-red-950/95 border-redHud/60 text-red-100'
+          : type === 'success'
+          ? 'bg-emerald-950/95 border-greenHud/60 text-emerald-100'
+          : 'bg-cockpit-850/95 border-cyanHud/50 text-slate-100';
+      el.className = `pointer-events-auto rounded-xl border px-3.5 py-2.5 text-xs shadow-xl ${palette} transition-opacity duration-300`;
+      el.textContent = msg;
+      container.appendChild(el);
+      setTimeout(() => {
+        el.style.opacity = '0';
+        setTimeout(() => el.remove(), 300);
+      }, 3000);
+    }
+
+    function saveAppState() {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(appState));
+      } catch (_) {}
+    }
+
+    function loadAppState() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (!raw) return deepClone(DEFAULT_APP);
+        const parsed = JSON.parse(raw);
+        return {
+          activeTab: ['ishr', 'turns', 'sar'].includes(parsed.activeTab) ? parsed.activeTab : 'ishr',
+          ishr: {
+            ...deepClone(DEFAULT_ISHR),
+            ...(parsed.ishr || {}),
+            inflight: {
+              ...deepClone(DEFAULT_ISHR.inflight),
+              ...((parsed.ishr && parsed.ishr.inflight) || {}),
+            },
+            legs:
+              Array.isArray(parsed.ishr && parsed.ishr.legs) && parsed.ishr.legs.length > 0
+                ? parsed.ishr.legs
+                : deepClone(DEFAULT_ISHR.legs),
+          },
+          turns: { ...deepClone(DEFAULT_TURNS), ...(parsed.turns || {}) },
+          sar: { ...deepClone(DEFAULT_SAR), ...(parsed.sar || {}) },
+        };
+      } catch (_) {
+        return deepClone(DEFAULT_APP);
+      }
+    }
+
+    /**
+     * Прямая задача навигационного треугольника скоростей:
+     * trackDeg — заданный путевой угол (ЗМПУ / МПУ), tas — скорость (км/ч),
+     * windFromDeg — откуда дует ветер (°), windSpeedKmh — скорость ветра (км/ч).
+     */
+    function solveWindTriangle(trackDeg, tas, windFromDeg, windSpeedKmh) {
+      if (tas <= 0) {
+        return { daDeg: 0, mhDeg: norm360(trackDeg), gs: 0, fpuDeg: norm360(trackDeg), error: 'Некорректная скорость' };
+      }
+      const windToRad = deg2rad(norm360(windFromDeg + 180));
+      const trackRad = deg2rad(norm360(trackDeg));
+      const alpha = windToRad - trackRad;
+      const sinDa = (windSpeedKmh * Math.sin(alpha)) / tas;
+
+      if (Math.abs(sinDa) >= 1) {
+        const sign = sinDa > 0 ? 90 : -90;
+        return {
+          daDeg: sign,
+          mhDeg: norm360(trackDeg - sign),
+          gs: 0,
+          fpuDeg: norm360(trackDeg),
+          error: 'Ветер превышает скорость полёта!',
+        };
+      }
+
+      const daRad = Math.asin(sinDa);
+      const daDeg = rad2deg(daRad);
+      const gs = tas * Math.cos(daRad) + windSpeedKmh * Math.cos(alpha);
+      if (gs <= 1) {
+        return {
+          daDeg,
+          mhDeg: norm360(trackDeg - daDeg),
+          gs: 0,
+          fpuDeg: norm360(trackDeg),
+          error: 'Путевая скорость ≤ 0 (встречный ветер)!',
+        };
+      }
+
+      const mhDeg = norm360(trackDeg - daDeg);
+      return {
+        daDeg,
+        mhDeg,
+        gs,
+        fpuDeg: norm360(mhDeg + daDeg),
+        error: null,
+      };
+    }
+
+    /**
+     * Обратная задача: определение фактического ветра по измеренным Vпр, W и УС.
+     */
+    function solveActualWind(trackDeg, tas, gs, daDeg) {
+      const fpuDeg = norm360(trackDeg);
+      const mhDeg = norm360(fpuDeg - daDeg);
+
+      const fpuRad = deg2rad(fpuDeg);
+      const mhRad = deg2rad(mhDeg);
+
+      const gsN = gs * Math.cos(fpuRad);
+      const gsE = gs * Math.sin(fpuRad);
+
+      const tasN = tas * Math.cos(mhRad);
+      const tasE = tas * Math.sin(mhRad);
+
+      const wN = gsN - tasN;
+      const wE = gsE - tasE;
+
+      const speedKmh = Math.hypot(wN, wE);
+      const toDeg = norm360(rad2deg(Math.atan2(wE, wN)));
+      const fromDeg = norm360(toDeg + 180);
+
+      return { fromDeg, toDeg, speedKmh, speedMs: speedKmh / 3.6 };
+    }
+
+    /**
+     * Расчёт геометрических и временных параметров разворота.
+     */
+    function computeTurnMetrics(speedKmh, bankDeg, angleDeg) {
+      const vMs = Math.max(1, Number(speedKmh) || 0) / 3.6;
+      const gamma = Math.min(75, Math.max(1, Number(bankDeg) || 15));
+      const deltaU = Math.max(0.1, Number(angleDeg) || 0);
+      const gammaRad = deg2rad(gamma);
+      const tanGamma = Math.tan(gammaRad);
+
+      const radiusM = (vMs * vMs) / (G * tanGamma);
+      const radiusKm = radiusM / 1000;
+      const omegaRadSec = (G * tanGamma) / vMs;
+      const omegaDegSec = rad2deg(omegaRadSec);
+
+      const turnSec = deg2rad(deltaU) / omegaRadSec;
+      const arcKm = (vMs * turnSec) / 1000;
+
+      // ЛУР (упреждение начала разворота до ППМ) физически применим только для ΔУ < 180°
+      const lurValid = deltaU < 179.5;
+      const lurM = lurValid ? radiusM * Math.tan(deg2rad(deltaU / 2)) : null;
+      const lurKm = lurValid ? lurM / 1000 : null;
+      const lurSec = lurValid ? lurM / vMs : null;
+
+      const loadFactor = 1 / Math.cos(gammaRad);
+      const sec90 = deg2rad(90) / omegaRadSec;
+      const sec180 = deg2rad(180) / omegaRadSec;
+
+      return {
+        radiusKm,
+        radiusM,
+        omegaDegSec,
+        turnSec,
+        arcKm,
+        lurValid,
+        lurKm,
+        lurSec,
+        loadFactor,
+        sec90,
+        sec180,
+      };
+    }
+
+    // --- Переключение вкладок ---
+    function switchTab(tabName) {
+      appState.activeTab = ['ishr', 'turns', 'sar'].includes(tabName) ? tabName : 'ishr';
+      saveAppState();
+
+      ['ishr', 'turns', 'sar'].forEach((t) => {
+        const btn = document.getElementById(`tab-${t}`);
+        const view = document.getElementById(`view-${t}`);
+        const isActive = t === appState.activeTab;
+        if (btn) {
+          btn.classList.toggle('is-active', isActive);
+          btn.setAttribute('aria-selected', String(isActive));
+        }
+        if (view) {
+          view.classList.toggle('hidden', !isActive);
+        }
+      });
+
+      if (appState.activeTab === 'ishr') renderIshr();
+      if (appState.activeTab === 'turns') renderTurns();
+      if (appState.activeTab === 'sar') renderSar();
+    }
+
+    // =========================================================================
+    // РАЗДЕЛ 1: ЛОГИКА И РЕНДЕР ВКЛАДКИ «ИШР»
+    // =========================================================================
+    function getIshrForecastWind() {
+      const s = appState.ishr;
+      const speedKmh = s.windUnit === 'ms' ? Number(s.windSpeedInput) * 3.6 : Number(s.windSpeedInput);
+      const rawDir = norm360(Number(s.windDirInput) || 0);
+      const fromDeg = s.windMode === 'from' ? rawDir : norm360(rawDir + 180);
+      return { fromDeg, speedKmh: Math.max(0, speedKmh || 0) };
+    }
+
+    function solveIshrRequiredIas(legsSubset, windForLegFn, targetSec) {
+      if (!targetSec || targetSec <= 0 || legsSubset.length === 0) return null;
+
+      const calcTime = (v) => {
+        let sum = 0;
+        for (const item of legsSubset) {
+          const w = windForLegFn(item.index);
+          const nav = solveWindTriangle(item.leg.zmpu, v, w.fromDeg, w.speedKmh);
+          if (nav.error || nav.gs <= 0) return Infinity;
+          sum += (item.leg.dist / nav.gs) * 3600;
+        }
+        return sum;
+      };
+
+      let lo = 30;
+      let hi = 2500;
+      if (calcTime(hi) > targetSec) return null;
+
+      for (let i = 0; i < 60; i++) {
+        const mid = (lo + hi) / 2;
+        if (calcTime(mid) > targetSec) lo = mid;
+        else hi = mid;
+      }
+      return (lo + hi) / 2;
+    }
+
+    function computeIshrAll() {
+      const s = appState.ishr;
+      const forecastWind = getIshrForecastWind();
+      const magVar = Number(s.magVar) || 0;
+      const warnings = [];
+      let totalDist = 0;
+      let totalTimeSec = 0;
+      const results = [];
+
+      const windForLeg = (idx) => {
+        if (s.inflight.active && idx >= s.inflight.fromLegIndex) {
+          return {
+            fromDeg: s.inflight.windFromDeg,
+            speedKmh: s.inflight.windSpeedKmh,
+            isActual: true,
+          };
+        }
+        return { ...forecastWind, isActual: false };
+      };
+
+      s.legs.forEach((leg, i) => {
+        const ias = leg.ias !== '' && leg.ias !== null ? Number(leg.ias) : Number(s.ias);
+        const bankDeg = leg.bank !== '' && leg.bank !== null ? Number(leg.bank) : Number(s.bankDefault);
+        const zmpu = norm360(Number(leg.zmpu) || 0);
+        const dist = Math.max(0, Number(leg.dist) || 0);
+        const w = windForLeg(i);
+
+        // Истинный путевой угол для расчёта ветрового сноса: ИПУ = ЗМПУ + ΔМ
+        const trueTrack = norm360(zmpu + magVar);
+        const nav = solveWindTriangle(trueTrack, ias, w.fromDeg, w.speedKmh);
+        if (nav.error) {
+          warnings.push(`Этап ${i + 1} (${leg.name || 'ППМ'}): ${nav.error}`);
+        }
+
+        // Магнитный курс МК = ЗМПУ - УС; ФМПУ = ЗМПУ (фактический выдерживаемый магнитный путь)
+        const mhDeg = norm360(zmpu - nav.daDeg);
+        const fpuDeg = zmpu;
+
+        const legTimeSec = nav.gs > 0 ? (dist / nav.gs) * 3600 : Infinity;
+        totalDist += dist;
+        if (isFinite(legTimeSec)) totalTimeSec += legTimeSec;
+
+        let turnAngle = 0;
+        let turnDir = '';
+        let lurKm = 0;
+        let lurSec = 0;
+
+        if (i < s.legs.length - 1) {
+          const nextZmpu = norm360(Number(s.legs[i + 1].zmpu) || 0);
+          const diff = norm180(nextZmpu - zmpu);
+          turnAngle = Math.abs(diff);
+          turnDir = diff > 0.2 ? 'П' : diff < -0.2 ? 'Л' : '';
+
+          if (nav.gs > 0 && bankDeg > 0 && turnAngle > 0.1) {
+            const tm = computeTurnMetrics(nav.gs, bankDeg, turnAngle);
+            lurKm = tm.lurKm;
+            lurSec = tm.lurSec;
+          }
+        }
+
+        results.push({
+          index: i,
+          leg,
+          zmpu,
+          mhDeg,
+          fpuDeg,
+          daDeg: nav.daDeg,
+          ias,
+          gs: nav.gs,
+          dist,
+          legTimeSec,
+          cumTimeSec: totalTimeSec,
+          turnAngle,
+          turnDir,
+          bankDeg,
+          lurKm,
+          lurSec,
+          isActualWind: w.isActual,
+          error: nav.error,
+        });
+      });
+
+      const targetSec = parseTimeStr(s.targetTimeStr);
+      let displayIas = null;
+      let displayIasUnit = 'км/ч';
+      let displayIasSub = 'Средняя по маршруту';
+
+      const allLegs = s.legs.map((leg, index) => ({ leg, index }));
+
+      if (targetSec && targetSec > 0) {
+        if (s.inflight.active) {
+          const elapsed =
+            s.inflight.elapsedSec !== null && isFinite(s.inflight.elapsedSec)
+              ? s.inflight.elapsedSec
+              : results
+                  .slice(0, s.inflight.fromLegIndex)
+                  .reduce((acc, r) => acc + (isFinite(r.legTimeSec) ? r.legTimeSec : 0), 0);
+          const remTime = targetSec - elapsed;
+          const remLegs = allLegs.filter((x) => x.index >= s.inflight.fromLegIndex);
+          const req = solveIshrRequiredIas(remLegs, windForLeg, remTime);
+          if (req !== null && isFinite(req)) {
+            displayIas = req;
+            displayIasSub = `На остаток (цель ${formatTimeShort(targetSec)})`;
+          } else {
+            displayIas = Number(s.ias);
+            displayIasUnit = 'км/ч (баз.)';
+            displayIasSub = remTime <= 0 ? 'Целевое время исчерпано' : 'Цель не достижима';
+          }
+        } else {
+          const req = solveIshrRequiredIas(allLegs, windForLeg, targetSec);
+          if (req !== null && isFinite(req)) {
+            displayIas = req;
+            displayIasSub = `Под время ${formatTimeShort(targetSec)}`;
+          } else {
+            displayIas = Number(s.ias);
+            displayIasUnit = 'км/ч (баз.)';
+            displayIasSub = 'Цель не достижима';
+          }
+        }
+      } else {
+        // Средняя приборная скорость по всему маршруту (взвешенная по времени этапа)
+        let weightedSum = 0;
+        let timeSum = 0;
+        results.forEach((r) => {
+          if (isFinite(r.legTimeSec) && r.legTimeSec > 0) {
+            weightedSum += r.ias * r.legTimeSec;
+            timeSum += r.legTimeSec;
+          }
+        });
+        displayIas = timeSum > 0 ? weightedSum / timeSum : Number(s.ias);
+        displayIasSub = 'Средняя по маршруту';
+      }
+
+      const avgGs = totalTimeSec > 0 && isFinite(totalTimeSec) ? (totalDist / totalTimeSec) * 3600 : 0;
+
+      return {
+        results,
+        totalDist,
+        totalTimeSec,
+        avgGs,
+        targetSec,
+        displayIas,
+        displayIasUnit,
+        displayIasSub,
+        forecastWind,
+        warnings,
+      };
+    }
+
+    function renderIshrSummary(data) {
+      const s = appState.ishr;
+
+      const warnBanner = document.getElementById('ishr-warning-banner');
+      if (data.warnings.length > 0) {
+        warnBanner.classList.remove('hidden');
+        document.getElementById('ishr-warning-text').textContent = data.warnings.join(' | ');
+      } else {
+        warnBanner.classList.add('hidden');
+      }
+
+      document.getElementById('ishr-kpi-dist').textContent = data.totalDist.toFixed(1);
+      document.getElementById('ishr-kpi-legs').textContent = `${s.legs.length} этап(ов)`;
+      document.getElementById('ishr-kpi-time').textContent = formatTimeHMS(data.totalTimeSec);
+
+      const diffEl = document.getElementById('ishr-kpi-time-diff');
+      if (data.targetSec && isFinite(data.totalTimeSec)) {
+        const diff = data.totalTimeSec - data.targetSec;
+        const sign = diff >= 0 ? '+' : '-';
+        diffEl.textContent = `Цель ${formatTimeHMS(data.targetSec)} (${sign}${formatTimeShort(Math.abs(diff))})`;
+        diffEl.className = `text-[10px] mt-0.5 font-num ${
+          Math.abs(diff) <= 30 ? 'text-greenHud' : diff > 0 ? 'text-redHud' : 'text-amberHud'
+        }`;
+      } else {
+        diffEl.textContent = 'Цель не задана';
+        diffEl.className = 'text-[10px] mt-0.5 font-num text-slate-500';
+      }
+
+      document.getElementById('ishr-kpi-req-ias').textContent =
+        data.displayIas !== null && isFinite(data.displayIas) ? Math.round(data.displayIas) : '—';
+      document.getElementById('ishr-kpi-req-ias-unit').textContent = data.displayIasUnit;
+      document.getElementById('ishr-kpi-req-ias-sub').textContent = data.displayIasSub;
+      document.getElementById('ishr-kpi-avg-gs').textContent = Math.round(data.avgGs);
+
+      const activeWind = s.inflight.active
+        ? { fromDeg: s.inflight.windFromDeg, speedKmh: s.inflight.windSpeedKmh, label: 'ФАКТ' }
+        : { fromDeg: data.forecastWind.fromDeg, speedKmh: data.forecastWind.speedKmh, label: 'ПРОГНОЗ' };
+
+      document.getElementById('ishr-kpi-wind-dir').textContent = `${String(Math.round(activeWind.fromDeg)).padStart(3, '0')}°`;
+      document.getElementById('ishr-kpi-wind-spd').textContent = `${activeWind.speedKmh.toFixed(0)} км/ч`;
+      document.getElementById('ishr-kpi-wind-ms').textContent = `${(activeWind.speedKmh / 3.6).toFixed(1)} м/с`;
+
+      const srcEl = document.getElementById('ishr-kpi-wind-source');
+      srcEl.textContent = activeWind.label;
+      srcEl.className = s.inflight.active
+        ? 'px-1.5 py-0.5 rounded bg-amberHud/20 text-amberHud font-semibold'
+        : 'px-1.5 py-0.5 rounded bg-cockpit-800 text-cyanHud font-semibold';
+
+      const infBanner = document.getElementById('ishr-inflight-banner');
+      if (s.inflight.active) {
+        infBanner.classList.remove('hidden');
+        document.getElementById('ishr-inflight-details').textContent =
+          `с этапа #${s.inflight.fromLegIndex + 1} • ${String(Math.round(s.inflight.windFromDeg)).padStart(3, '0')}° / ${s.inflight.windSpeedKmh.toFixed(1)} км/ч (${(s.inflight.windSpeedKmh / 3.6).toFixed(1)} м/с)`;
+      } else {
+        infBanner.classList.add('hidden');
+      }
+
+      document.getElementById('ishr-btn-wind-mode').textContent = s.windMode === 'from' ? 'откуда дует' : 'куда дует';
+      document.getElementById('ishr-btn-wind-unit').textContent = s.windUnit === 'kmh' ? 'км/ч' : 'м/с';
+
+      renderIshrResultsTable(data.results);
+      renderIshrRouteSvg(data.results, activeWind);
+    }
+
+    function renderIshr() {
+      const data = computeIshrAll();
+      renderIshrSummary(data);
+      renderIshrEditorTable();
+    }
+
+    function renderIshrEditorTable() {
+      const s = appState.ishr;
+      const tbody = document.getElementById('ishr-editor-tbody');
+      tbody.innerHTML = '';
+
+      s.legs.forEach((leg, i) => {
+        const tr = document.createElement('tr');
+        tr.className = 'hover:bg-cockpit-850/60 transition';
+        tr.innerHTML = `
+          <td class="py-1.5 px-2 text-xs font-num text-slate-400">${i + 1}</td>
+          <td class="py-1.5 px-1.5 min-w-[140px]">
+            <input type="text" data-idx="${i}" data-field="name" value="${escapeHtml(leg.name)}"
+              class="hud-input w-full px-2.5 py-1.5 text-xs" />
+          </td>
+          <td class="py-1.5 px-1.5 min-w-[74px]">
+            <input type="number" inputmode="decimal" min="0" max="360" step="1" data-idx="${i}" data-field="zmpu" value="${leg.zmpu}"
+              class="hud-input w-full px-2 py-1.5 text-xs font-num text-cyanHud" />
+          </td>
+          <td class="py-1.5 px-1.5 min-w-[74px]">
+            <input type="number" inputmode="decimal" min="0.1" max="9999" step="0.5" data-idx="${i}" data-field="dist" value="${leg.dist}"
+              class="hud-input w-full px-2 py-1.5 text-xs font-num" />
+          </td>
+          <td class="py-1.5 px-1.5 min-w-[70px]">
+            <input type="number" inputmode="decimal" min="40" max="2000" step="1" placeholder="${s.ias}" data-idx="${i}" data-field="ias" value="${leg.ias}"
+              class="hud-input w-full px-2 py-1.5 text-xs font-num text-amberHud placeholder:text-slate-600" />
+          </td>
+          <td class="py-1.5 px-1.5 min-w-[66px]">
+            <input type="number" inputmode="decimal" min="5" max="45" step="1" placeholder="${s.bankDefault}" data-idx="${i}" data-field="bank" value="${leg.bank}"
+              class="hud-input w-full px-2 py-1.5 text-xs font-num placeholder:text-slate-600" />
+          </td>
+          <td class="py-1.5 px-1.5 text-right whitespace-nowrap">
+            <button type="button" data-act="up" data-idx="${i}" class="min-w-[34px] min-h-[36px] p-1.5 rounded hover:bg-cockpit-700 text-slate-400 hover:text-slate-100 disabled:opacity-30 cursor-pointer" ${i === 0 ? 'disabled' : ''} title="Выше">↑</button>
+            <button type="button" data-act="down" data-idx="${i}" class="min-w-[34px] min-h-[36px] p-1.5 rounded hover:bg-cockpit-700 text-slate-400 hover:text-slate-100 disabled:opacity-30 cursor-pointer" ${i === s.legs.length - 1 ? 'disabled' : ''} title="Ниже">↓</button>
+            <button type="button" data-act="dup" data-idx="${i}" class="min-w-[34px] min-h-[36px] p-1.5 rounded hover:bg-cockpit-700 text-cyanHud cursor-pointer" title="Дублировать">⧉</button>
+            <button type="button" data-act="del" data-idx="${i}" class="min-w-[34px] min-h-[36px] p-1.5 rounded hover:bg-redHud/20 text-redHud disabled:opacity-30 cursor-pointer" ${s.legs.length <= 1 ? 'disabled' : ''} title="Удалить">✕</button>
+          </td>
+        `;
+        tbody.appendChild(tr);
+      });
+    }
+
+    function renderIshrResultsTable(results) {
+      const tbody = document.getElementById('ishr-results-tbody');
+      tbody.innerHTML = '';
+
+      results.forEach((r) => {
+        const daSign = r.daDeg > 0.05 ? '+' : '';
+        const daSide = r.daDeg > 0.05 ? ' R' : r.daDeg < -0.05 ? ' L' : '';
+        const daColor = r.daDeg > 0.05 ? 'text-amberHud' : r.daDeg < -0.05 ? 'text-cyanHud' : 'text-slate-300';
+
+        const tr = document.createElement('tr');
+        tr.className = `hover:bg-cockpit-850/70 transition ${r.isActualWind ? 'bg-amberHud/[0.04]' : ''}`;
+        tr.innerHTML = `
+          <td class="py-2.5 px-2.5 font-sans">
+            <div class="flex items-center gap-1.5">
+              <span class="text-[11px] font-num px-1.5 py-0.5 rounded bg-cockpit-800 text-slate-400">${r.index + 1}</span>
+              <span class="font-medium text-slate-100">${escapeHtml(r.leg.name)}</span>
+              ${r.isActualWind ? '<span class="text-[9px] font-num px-1 rounded bg-amberHud/20 text-amberHud">ФАКТ</span>' : ''}
+            </div>
+          </td>
+          <td class="py-2.5 px-2 text-right text-slate-200">${String(Math.round(r.zmpu)).padStart(3, '0')}°</td>
+          <td class="py-2.5 px-2 text-right font-semibold text-cyanHud">${String(Math.round(r.mhDeg)).padStart(3, '0')}°</td>
+          <td class="py-2.5 px-2 text-right text-slate-300">${String(Math.round(r.fpuDeg)).padStart(3, '0')}°</td>
+          <td class="py-2.5 px-2 text-right font-semibold ${daColor}">${daSign}${r.daDeg.toFixed(1)}°${daSide}</td>
+          <td class="py-2.5 px-2 text-right text-amberHud">${Math.round(r.ias)}</td>
+          <td class="py-2.5 px-2 text-right font-bold ${r.error ? 'text-redHud' : 'text-greenHud'}">${r.error ? 'ОШ.' : Math.round(r.gs)}</td>
+          <td class="py-2.5 px-2 text-right text-slate-300">${r.dist.toFixed(1)}</td>
+          <td class="py-2.5 px-2 text-right text-slate-100">${formatTimeShort(r.legTimeSec)}</td>
+          <td class="py-2.5 px-2 text-right text-slate-400">${formatTimeHMS(r.cumTimeSec)}</td>
+          <td class="py-2.5 px-2 text-right text-slate-300">
+            ${r.index < results.length - 1 ? `${Math.round(r.turnAngle)}°${r.turnDir} / ${r.bankDeg}°` : '—'}
+          </td>
+          <td class="py-2.5 px-2 text-right text-amberHud font-semibold">
+            ${r.index < results.length - 1 ? r.lurKm.toFixed(2) : '—'}
+          </td>
+          <td class="py-2.5 px-2.5 text-right font-semibold text-cyanHud">
+            ${r.index < results.length - 1 ? `${Math.round(r.lurSec)} с` : 'ФИНИШ'}
+          </td>
+        `;
+        tbody.appendChild(tr);
+      });
+    }
+
+    function renderIshrRouteSvg(results, activeWind) {
+      const svg = document.getElementById('ishr-route-svg');
+      const W = 420;
+      const H = 240;
+      const pad = 34;
+
+      if (!results.length) {
+        svg.innerHTML = '';
+        return;
+      }
+
+      const pts = [{ x: 0, y: 0, label: 'СТАРТ' }];
+      let cx = 0;
+      let cy = 0;
+      results.forEach((r) => {
+        const rad = deg2rad(r.zmpu);
+        cx += r.dist * Math.sin(rad);
+        cy += r.dist * Math.cos(rad);
+        pts.push({ x: cx, y: cy, label: r.leg.name, dist: r.dist });
+      });
+
+      const minX = Math.min(...pts.map((p) => p.x));
+      const maxX = Math.max(...pts.map((p) => p.x));
+      const minY = Math.min(...pts.map((p) => p.y));
+      const maxY = Math.max(...pts.map((p) => p.y));
+      const spanX = Math.max(10, maxX - minX);
+      const spanY = Math.max(10, maxY - minY);
+      const scale = Math.min((W - pad * 2) / spanX, (H - pad * 2) / spanY);
+
+      const tx = (x) => pad + (x - minX) * scale + ((W - pad * 2) - spanX * scale) / 2;
+      const ty = (y) => H - pad - (y - minY) * scale - ((H - pad * 2) - spanY * scale) / 2;
+
+      let html = `
+        <defs>
+          <pattern id="ishrGrid" width="24" height="24" patternUnits="userSpaceOnUse">
+            <path d="M 24 0 L 0 0 0 24" fill="none" stroke="#16202e" stroke-width="0.8"/>
+          </pattern>
+        </defs>
+        <rect width="${W}" height="${H}" fill="url(#ishrGrid)" />
+      `;
+
+      for (let i = 0; i < pts.length - 1; i++) {
+        const p1 = pts[i];
+        const p2 = pts[i + 1];
+        const x1 = tx(p1.x), y1 = ty(p1.y);
+        const x2 = tx(p2.x), y2 = ty(p2.y);
+        const mx = (x1 + x2) / 2;
+        const my = (y1 + y2) / 2;
+        const isAct = results[i].isActualWind;
+
+        html += `
+          <line x1="${x1.toFixed(1)}" y1="${y1.toFixed(1)}" x2="${x2.toFixed(1)}" y2="${y2.toFixed(1)}"
+            stroke="${isAct ? '#f59e0b' : '#22d3ee'}" stroke-width="2.4" stroke-linecap="round" />
+          <rect x="${mx - 22}" y="${my - 8}" width="44" height="14" rx="4" fill="#070a0f" opacity="0.88" />
+          <text x="${mx}" y="${my + 2.5}" text-anchor="middle" font-size="8.5" font-family="JetBrains Mono" fill="#cbd5e1">
+            ${p2.dist}км
+          </text>
+        `;
+      }
+
+      pts.forEach((p, i) => {
+        const px = tx(p.x), py = ty(p.y);
+        const color = i === 0 ? '#10b981' : i === pts.length - 1 ? '#f59e0b' : '#22d3ee';
+        html += `
+          <circle cx="${px.toFixed(1)}" cy="${py.toFixed(1)}" r="${i === 0 || i === pts.length - 1 ? 5 : 4}" fill="#070a0f" stroke="${color}" stroke-width="2.2" />
+          <text x="${px.toFixed(1)}" y="${(py - 9).toFixed(1)}" text-anchor="middle" font-size="9" font-weight="600" fill="${color}">
+            ${i === 0 ? 'СТАРТ' : escapeHtml(p.label.split(' ')[0])}
+          </text>
+        `;
+      });
+
+      const wToDeg = norm360(activeWind.fromDeg + 180);
+      html += `
+        <g transform="translate(${W - 46}, 44)">
+          <circle r="24" fill="#0d1117" stroke="#273244" stroke-width="1.2" opacity="0.95" />
+          <text y="-15" text-anchor="middle" font-size="7" font-family="JetBrains Mono" fill="#64748b">N</text>
+          <g transform="rotate(${wToDeg})">
+            <line x1="0" y1="12" x2="0" y2="-11" stroke="#f59e0b" stroke-width="2.2" stroke-linecap="round" />
+            <polygon points="0,-14 -4,-7 4,-7" fill="#f59e0b" />
+          </g>
+          <text y="34" text-anchor="middle" font-size="8" font-family="JetBrains Mono" fill="#f59e0b">
+            ${Math.round(activeWind.fromDeg)}° / ${Math.round(activeWind.speedKmh)}
+          </text>
+        </g>
+      `;
+
+      svg.innerHTML = html;
+    }
+
+    // Модальное окно коррекции в полёте
+    function openInflightModal() {
+      const s = appState.ishr;
+      const sel = document.getElementById('inf-leg-select');
+      sel.innerHTML = '';
+      s.legs.forEach((leg, i) => {
+        const opt = document.createElement('option');
+        opt.value = i;
+        opt.textContent = `${i + 1}. ${leg.name} (ЗМПУ ${leg.zmpu}°, ${leg.dist} км)`;
+        sel.appendChild(opt);
+      });
+      sel.value = s.inflight.fromLegIndex || 0;
+
+      const curLeg = s.legs[Number(sel.value)] || s.legs[0];
+      const baseIas = curLeg.ias !== '' ? Number(curLeg.ias) : Number(s.ias);
+      document.getElementById('inf-ias').value = s.inflight.active ? s.inflight.measuredIas : baseIas;
+      document.getElementById('inf-gs').value = s.inflight.active ? s.inflight.measuredGs : baseIas;
+      document.getElementById('inf-da').value = s.inflight.active ? s.inflight.measuredDa : 0;
+      document.getElementById('inf-elapsed').value =
+        s.inflight.elapsedSec !== null ? formatTimeHMS(s.inflight.elapsedSec) : '';
+
+      updateInflightPreview();
+      const modal = document.getElementById('inflight-modal');
+      modal.classList.remove('hidden');
+      modal.classList.add('flex');
+    }
+
+    function closeInflightModal() {
+      const modal = document.getElementById('inflight-modal');
+      modal.classList.add('hidden');
+      modal.classList.remove('flex');
+    }
+
+    function updateInflightPreview() {
+      const s = appState.ishr;
+      const idx = Number(document.getElementById('inf-leg-select').value) || 0;
+      const leg = s.legs[idx];
+      if (!leg) return;
+
+      const ias = Number(document.getElementById('inf-ias').value) || 0;
+      const gs = Number(document.getElementById('inf-gs').value) || 0;
+      const da = Number(document.getElementById('inf-da').value) || 0;
+      const elapsedSec = parseTimeStr(document.getElementById('inf-elapsed').value);
+
+      const fc = getIshrForecastWind();
+      document.getElementById('inf-prev-wind').innerHTML =
+        fc.speedKmh < 0.05
+          ? `<span class="whitespace-nowrap">Штиль</span> <span class="whitespace-nowrap">(0.0 м/с)</span>`
+          : `<span class="whitespace-nowrap">${String(Math.round(fc.fromDeg)).padStart(3, '0')}° / ${fc.speedKmh.toFixed(1)} км/ч</span> <span class="whitespace-nowrap">(${(fc.speedKmh / 3.6).toFixed(1)} м/с)</span>`;
+
+      const trueTrack = norm360((Number(leg.zmpu) || 0) + (Number(s.magVar) || 0));
+      const actual = solveActualWind(trueTrack, ias, gs, da);
+      document.getElementById('inf-calc-wind').innerHTML =
+        actual.speedKmh < 0.05
+          ? `<span class="whitespace-nowrap">Штиль / 0.0 км/ч</span> <span class="whitespace-nowrap">(0.0 м/с)</span>`
+          : `<span class="whitespace-nowrap">${String(Math.round(actual.fromDeg)).padStart(3, '0')}° / ${actual.speedKmh.toFixed(1)} км/ч</span> <span class="whitespace-nowrap">(${actual.speedMs.toFixed(1)} м/с)</span>`;
+
+      const targetSec = parseTimeStr(s.targetTimeStr);
+      const reqEl = document.getElementById('inf-calc-req-ias');
+      if (targetSec && targetSec > 0) {
+        const remLegs = s.legs.map((l, i) => ({ leg: l, index: i })).filter((x) => x.index >= idx);
+        const remTime = targetSec - (elapsedSec || 0);
+        const req = solveIshrRequiredIas(remLegs, () => ({ fromDeg: actual.fromDeg, speedKmh: actual.speedKmh }), remTime);
+        reqEl.textContent = req ? `${Math.round(req)} км/ч` : 'Недостижимо';
+      } else {
+        reqEl.textContent = 'Целевое время не задано';
+      }
+    }
+
+    // =========================================================================
+    // РАЗДЕЛ 2: ЛОГИКА И РЕНДЕР ВКЛАДКИ «РАЗВОРОТЫ»
+    // =========================================================================
+    function renderTurns() {
+      const t = appState.turns;
+      const syncIfNotFocused = (id, val) => {
+        const el = document.getElementById(id);
+        if (el && document.activeElement !== el) el.value = val;
+      };
+      syncIfNotFocused('turns-inp-speed', t.speedKmh);
+      syncIfNotFocused('turns-inp-bank', t.bankDeg);
+      syncIfNotFocused('turns-inp-angle', t.angleDeg);
+
+      const btnL = document.getElementById('turns-dir-left');
+      const btnR = document.getElementById('turns-dir-right');
+      btnL.className = `min-h-[42px] py-2 px-3 rounded-lg border text-xs font-semibold cursor-pointer transition ${
+        t.dir === 'L'
+          ? 'bg-cyanHud/15 border-cyanHud text-cyanHud'
+          : 'bg-cockpit-850 border-cockpit-700 text-slate-400 hover:text-slate-200'
+      }`;
+      btnR.className = `min-h-[42px] py-2 px-3 rounded-lg border text-xs font-semibold cursor-pointer transition ${
+        t.dir === 'R'
+          ? 'bg-amberHud/15 border-amberHud text-amberHud'
+          : 'bg-cockpit-850 border-cockpit-700 text-slate-400 hover:text-slate-200'
+      }`;
+
+      const effSpeed = Math.max(30, Number(t.speedKmh) || 210);
+      const effBank = Math.min(50, Math.max(1, Number(t.bankDeg) || 15));
+      const effAngle = Math.min(360, Math.max(1, Number(t.angleDeg) || 90));
+      const m = computeTurnMetrics(effSpeed, effBank, effAngle);
+
+      document.getElementById('turns-out-radius').textContent = m.radiusKm.toFixed(2);
+      document.getElementById('turns-out-radius-m').textContent = `${Math.round(m.radiusM)} м`;
+      document.getElementById('turns-out-lur-km').textContent = m.lurValid ? m.lurKm.toFixed(2) : '—';
+      document.getElementById('turns-out-lur-time').textContent = m.lurValid
+        ? `до ППМ: ${Math.round(m.lurSec)} с`
+        : 'не применим (ΔУ ≥ 180°)';
+      document.getElementById('turns-out-time').textContent = m.turnSec.toFixed(1);
+      document.getElementById('turns-out-arc').textContent = `дуга: ${m.arcKm.toFixed(2)} км`;
+      document.getElementById('turns-out-omega').textContent = m.omegaDegSec.toFixed(1);
+      document.getElementById('turns-out-rate-label').textContent =
+        `норма (3.0°/с): ${m.omegaDegSec >= 2.85 ? 'в норме / выше' : 'меньше нормы'}`;
+
+      document.getElementById('turns-out-load').textContent = `${m.loadFactor.toFixed(3)} g`;
+      document.getElementById('turns-out-90-180').textContent = `${m.sec90.toFixed(1)} с / ${m.sec180.toFixed(1)} с`;
+      document.getElementById('turns-out-lur-rem').textContent = m.lurValid
+        ? `${m.lurKm.toFixed(2)} км (${Math.round(m.lurSec)} с)`
+        : '— (ΔУ ≥ 180°)';
+      document.getElementById('turns-svg-badge').textContent = m.lurValid
+        ? `ЛУР: ${m.lurKm.toFixed(2)} км (${Math.round(m.lurSec)} с) • ${t.dir === 'R' ? 'ВПРАВО' : 'ВЛЕВО'}`
+        : `ЛУР: — (ΔУ ≥ 180°) • ${t.dir === 'R' ? 'ВПРАВО' : 'ВЛЕВО'}`;
+
+      renderTurnsSvg(t, m);
+    }
+
+    function renderTurnsSvg(t, m) {
+      const svg = document.getElementById('turns-svg');
+      const W = 420;
+      const H = 260;
+      const sign = t.dir === 'R' ? 1 : -1;
+      const actualAngle = Math.min(360, Math.max(1, Number(t.angleDeg) || 90));
+      const isFullOrbit = actualAngle >= 359.5;
+
+      const rPx = Math.min(62, Math.max(28, m.radiusKm * 18));
+      const wpX = m.lurValid ? 300 : 210;
+      const wpY = sign > 0 ? 96 : 164;
+      const lurPx = m.lurValid ? Math.min(125, Math.max(26, m.lurKm * 22)) : 0;
+
+      const startX = wpX - lurPx;
+      const startY = wpY;
+      const centerX = startX;
+      const centerY = startY + sign * rPx;
+
+      const endAngleRad = -sign * (Math.PI / 2) + sign * deg2rad(actualAngle);
+      const endX = centerX + rPx * Math.cos(endAngleRad);
+      const endY = centerY + rPx * Math.sin(endAngleRad);
+      const largeArc = actualAngle > 180 ? 1 : 0;
+      const sweepFlag = sign > 0 ? 1 : 0;
+
+      const arcMarkup = isFullOrbit
+        ? `<circle cx="${centerX}" cy="${centerY}" r="${rPx}" fill="none" stroke="#22d3ee" stroke-width="2.6" />`
+        : `<path d="M ${startX} ${startY} A ${rPx} ${rPx} 0 ${largeArc} ${sweepFlag} ${endX.toFixed(1)} ${endY.toFixed(1)}" fill="none" stroke="#22d3ee" stroke-width="2.6" stroke-linecap="round" />`;
+
+      const lurLineMarkup = m.lurValid
+        ? `<line x1="${startX}" y1="${startY}" x2="${wpX}" y2="${wpY}" stroke="#f59e0b" stroke-width="2.5" />
+           <circle cx="${startX}" cy="${startY}" r="5" fill="#070a0f" stroke="#f59e0b" stroke-width="2.2" />
+           <text x="${startX}" y="${startY - sign * 12}" text-anchor="middle" font-size="9.5" font-weight="600" fill="#f59e0b">ЛУР (${m.lurKm.toFixed(2)} км)</text>
+           <circle cx="${wpX}" cy="${wpY}" r="6" fill="#070a0f" stroke="#10b981" stroke-width="2.4" />
+           <text x="${wpX}" y="${wpY + sign * 18}" text-anchor="middle" font-size="9.5" font-weight="700" fill="#10b981">ППМ</text>`
+        : `<circle cx="${startX}" cy="${startY}" r="5.5" fill="#070a0f" stroke="#f59e0b" stroke-width="2.2" />
+           <text x="${startX}" y="${startY - sign * 12}" text-anchor="middle" font-size="9.5" font-weight="600" fill="#f59e0b">Вход (ЛУР не применим)</text>`;
+
+      const endLabelY = isFullOrbit
+        ? centerY + sign * (rPx + 16)
+        : Math.max(18, Math.min(H - 12, endY + (endY >= centerY ? 16 : -10)));
+      const endLabelX = isFullOrbit
+        ? centerX
+        : Math.max(66, Math.min(W - 66, endX));
+
+      svg.innerHTML = `
+        <defs>
+          <pattern id="turnsGrid" width="24" height="24" patternUnits="userSpaceOnUse">
+            <path d="M 24 0 L 0 0 0 24" fill="none" stroke="#16202e" stroke-width="0.8"/>
+          </pattern>
+        </defs>
+        <rect width="${W}" height="${H}" fill="url(#turnsGrid)" />
+
+        <line x1="36" y1="${startY}" x2="${wpX}" y2="${wpY}" stroke="#475569" stroke-width="1.8" stroke-dasharray="5,4" />
+        <circle cx="${centerX}" cy="${centerY}" r="${rPx}" fill="none" stroke="#22d3ee" stroke-opacity="0.18" stroke-width="1" stroke-dasharray="3,3" />
+        ${arcMarkup}
+
+        <line x1="${centerX}" y1="${centerY}" x2="${startX}" y2="${startY}" stroke="#22d3ee" stroke-opacity="0.5" stroke-width="1.2" />
+        <text x="${centerX - 8}" y="${(centerY + startY) / 2 + 3}" text-anchor="end" font-size="9.5" font-family="JetBrains Mono" fill="#22d3ee">
+          R=${m.radiusKm.toFixed(2)} км
+        </text>
+
+        ${lurLineMarkup}
+
+        ${isFullOrbit ? '' : `<circle cx="${endX.toFixed(1)}" cy="${endY.toFixed(1)}" r="4.5" fill="#070a0f" stroke="#22d3ee" stroke-width="2" />`}
+        <text x="${endLabelX.toFixed(1)}" y="${endLabelY.toFixed(1)}" text-anchor="middle" font-size="9.5" font-family="JetBrains Mono" fill="#22d3ee">
+          ΔУ=${Math.round(actualAngle)}° (${m.turnSec.toFixed(1)} с)
+        </text>
+      `;
+    }
+
+    // =========================================================================
+    // РАЗДЕЛ 3: ЛОГИКА И РЕНДЕР ВКЛАДКИ «ПСР»
+    // =========================================================================
+    function computeSarLegs() {
+      const p = appState.sar;
+      const warnings = [];
+
+      const rawIas = Number(p.ias);
+      const ias = isFinite(rawIas) && rawIas > 0 ? rawIas : 180;
+      if (!isFinite(rawIas) || rawIas < 40 || rawIas > 350) {
+        warnings.push(`Vпр (${isFinite(rawIas) ? rawIas : 0} км/ч) вне типового диапазона Ми-8 (40–350 км/ч).`);
+      }
+
+      const rawBank = Number(p.bankDeg ?? 15);
+      const bankDeg = isFinite(rawBank) && rawBank > 0 ? rawBank : 15;
+      if (!isFinite(rawBank) || rawBank < 5 || rawBank > 45) {
+        warnings.push(`Крен γ (${isFinite(rawBank) ? rawBank : 0}°) вне рекомендуемого диапазона (5–45°).`);
+      }
+
+      const rawSpacing = Number(p.spacingKm);
+      const spacing = isFinite(rawSpacing) && rawSpacing > 0 ? rawSpacing : 4;
+      if (!isFinite(rawSpacing) || rawSpacing <= 0) {
+        warnings.push(`Шаг поиска S должен быть больше 0 км.`);
+      }
+
+      const rawCount = Number(p.count);
+      const count = isFinite(rawCount) && rawCount >= 1 ? Math.min(30, Math.round(rawCount)) : 4;
+      if (!isFinite(rawCount) || rawCount < 1 || rawCount > 30) {
+        warnings.push(`Число участков/галсов рекомендуется от 1 до 30.`);
+      }
+
+      const rawWindMs = Number(p.windSpeedMs ?? 0);
+      const windSpdMs = isFinite(rawWindMs) && rawWindMs >= 0 ? rawWindMs : 0;
+      if (windSpdMs > 35) {
+        warnings.push(`Скорость ветра (${windSpdMs} м/с) превышает 35 м/с.`);
+      }
+
+      const baseTrack = norm360(Number(p.trackDeg) || 0);
+      const windFrom = norm360(Number(p.windFromDeg) || 0);
+      // Перевод скорости ветра из м/с в км/ч (× 3.6) для треугольника скоростей
+      const windSpd = windSpdMs * 3.6;
+      const turnSign = p.dir === 'L' ? -1 : 1;
+
+      const legs = [];
+      let cumTimeSec = 0;
+      let totalDist = 0;
+
+      if (p.pattern === 'square') {
+        // Расширяющийся квадрат: длины участков растут как 1S, 1S, 2S, 2S, 3S, 3S...
+        for (let i = 0; i < count; i++) {
+          const mult = Math.floor(i / 2) + 1;
+          const legDist = mult * spacing;
+          const track = norm360(baseTrack + turnSign * i * 90);
+          const nav = solveWindTriangle(track, ias, windFrom, windSpd);
+          const legSec = nav.gs > 0 ? (legDist / nav.gs) * 3600 : 0;
+          totalDist += legDist;
+          cumTimeSec += legSec;
+
+          const hasTurn = i < count - 1;
+          const tm = hasTurn && nav.gs > 0 ? computeTurnMetrics(nav.gs, bankDeg, 90) : null;
+
+          legs.push({
+            num: i + 1,
+            type: `Квадрат шаг ${mult} (×${spacing.toFixed(1)})`,
+            track,
+            mh: nav.mhDeg,
+            da: nav.daDeg,
+            gs: nav.gs,
+            dist: legDist,
+            legSec,
+            cumTimeSec,
+            turnAngle: hasTurn ? 90 : 0,
+            lurKm: tm ? tm.lurKm : 0,
+            lurSec: tm ? tm.lurSec : 0,
+          });
+        }
+      } else {
+        // Параллельные галсы (Creeping Line / Parallel Track)
+        for (let i = 0; i < count; i++) {
+          const isReturn = i % 2 === 1;
+          const legTrack = isReturn ? norm360(baseTrack + 180) : baseTrack;
+          const legDist = Math.max(2, count * spacing);
+          const nav = solveWindTriangle(legTrack, ias, windFrom, windSpd);
+          const legSec = nav.gs > 0 ? (legDist / nav.gs) * 3600 : 0;
+          totalDist += legDist;
+          cumTimeSec += legSec;
+
+          const hasTurn = i < count - 1;
+          const tmMain = hasTurn && nav.gs > 0 ? computeTurnMetrics(nav.gs, bankDeg, 90) : null;
+
+          legs.push({
+            num: i * 2 + 1,
+            type: isReturn ? 'Обратный галс' : 'Прямой галс',
+            track: legTrack,
+            mh: nav.mhDeg,
+            da: nav.daDeg,
+            gs: nav.gs,
+            dist: legDist,
+            legSec,
+            cumTimeSec,
+            turnAngle: hasTurn ? 90 : 0,
+            lurKm: tmMain ? tmMain.lurKm : 0,
+            lurSec: tmMain ? tmMain.lurSec : 0,
+          });
+
+          if (hasTurn) {
+            const turnTrack = norm360(baseTrack + turnSign * 90);
+            const turnNav = solveWindTriangle(turnTrack, ias, windFrom, windSpd);
+            const turnSec = turnNav.gs > 0 ? (spacing / turnNav.gs) * 3600 : 0;
+            const tmShift = turnNav.gs > 0 ? computeTurnMetrics(turnNav.gs, bankDeg, 90) : null;
+            totalDist += spacing;
+            cumTimeSec += turnSec;
+
+            legs.push({
+              num: i * 2 + 2,
+              type: 'Смещение на шаг S',
+              track: turnTrack,
+              mh: turnNav.mhDeg,
+              da: turnNav.daDeg,
+              gs: turnNav.gs,
+              dist: spacing,
+              legSec: turnSec,
+              cumTimeSec,
+              turnAngle: 90,
+              lurKm: tmShift ? tmShift.lurKm : 0,
+              lurSec: tmShift ? tmShift.lurSec : 0,
+            });
+          }
+        }
+      }
+
+      const avgGs = cumTimeSec > 0 ? (totalDist / cumTimeSec) * 3600 : 0;
+      const areaKm2 =
+        p.pattern === 'square'
+          ? Math.pow(Math.floor((count + 1) / 2) * spacing, 2)
+          : Math.max(2, count * spacing) * Math.max(0, (count - 1) * spacing);
+
+      return {
+        legs,
+        totalDist,
+        totalTimeSec: cumTimeSec,
+        avgGs,
+        areaKm2,
+        halfTimeSec: cumTimeSec / 2,
+        halfDistKm: totalDist / 2,
+        warnings,
+      };
+    }
+
+    function renderSar() {
+      const p = appState.sar;
+      document.getElementById('sar-inp-ias').value = p.ias;
+      document.getElementById('sar-inp-track').value = p.trackDeg;
+      document.getElementById('sar-inp-spacing').value = p.spacingKm;
+      document.getElementById('sar-inp-size').value = p.count;
+      document.getElementById('sar-inp-wind-dir').value = p.windFromDeg;
+      document.getElementById('sar-inp-wind-spd').value = p.windSpeedMs ?? 4;
+      document.getElementById('sar-inp-bank').value = p.bankDeg ?? 15;
+
+      const btnDirL = document.getElementById('sar-dir-left');
+      const btnDirR = document.getElementById('sar-dir-right');
+      btnDirL.className = `min-h-[42px] py-2 px-3 rounded-lg border text-xs font-semibold cursor-pointer transition ${
+        p.dir === 'L'
+          ? 'bg-cyanHud/15 border-cyanHud text-cyanHud'
+          : 'bg-cockpit-850 border-cockpit-700 text-slate-400 hover:text-slate-200'
+      }`;
+      btnDirR.className = `min-h-[42px] py-2 px-3 rounded-lg border text-xs font-semibold cursor-pointer transition ${
+        p.dir !== 'L'
+          ? 'bg-amberHud/15 border-amberHud text-amberHud'
+          : 'bg-cockpit-850 border-cockpit-700 text-slate-400 hover:text-slate-200'
+      }`;
+
+      const btnSq = document.getElementById('sar-pattern-square');
+      const btnPar = document.getElementById('sar-pattern-parallel');
+      btnSq.className = `min-h-[42px] py-2 px-3 rounded-lg border text-xs font-semibold cursor-pointer transition ${
+        p.pattern === 'square'
+          ? 'bg-cyanHud/15 border-cyanHud text-cyanHud'
+          : 'bg-cockpit-850 border-cockpit-700 text-slate-400 hover:text-slate-200'
+      }`;
+      btnPar.className = `min-h-[42px] py-2 px-3 rounded-lg border text-xs font-semibold cursor-pointer transition ${
+        p.pattern === 'parallel'
+          ? 'bg-greenHud/15 border-greenHud text-greenHud'
+          : 'bg-cockpit-850 border-cockpit-700 text-slate-400 hover:text-slate-200'
+      }`;
+
+      document.getElementById('sar-lbl-size').textContent =
+        p.pattern === 'square' ? 'Число участков спирали (N)' : 'Число параллельных галсов (N)';
+      document.getElementById('sar-svg-caption').textContent =
+        `${p.pattern === 'square' ? 'EXPANDING SQUARE' : 'PARALLEL TRACK'} • ${p.dir === 'L' ? 'ВЛЕВО (L)' : 'ВПРАВО (R)'} • γ=${p.bankDeg ?? 15}°`;
+
+      const data = computeSarLegs();
+
+      const warnBox = document.getElementById('sar-warning-banner');
+      if (data.warnings.length > 0) {
+        warnBox.classList.remove('hidden');
+        document.getElementById('sar-warning-text').textContent = data.warnings.join(' | ');
+      } else {
+        warnBox.classList.add('hidden');
+      }
+
+      document.getElementById('sar-out-dist').textContent = data.totalDist.toFixed(1);
+      document.getElementById('sar-out-legs-count').textContent = `${data.legs.length} участок(ов)`;
+      document.getElementById('sar-out-time').textContent = formatTimeHMS(data.totalTimeSec);
+      document.getElementById('sar-out-avg-gs').textContent = `ср. W: ${Math.round(data.avgGs)} км/ч`;
+      document.getElementById('sar-out-area').textContent = data.areaKm2.toFixed(1);
+      document.getElementById('sar-out-span').textContent = `шаг S: ${Number(p.spacingKm || 0).toFixed(1)} км`;
+      document.getElementById('sar-out-half-time').textContent = formatTimeHMS(data.halfTimeSec);
+      document.getElementById('sar-out-half-dist').textContent = `рубеж: ${data.halfDistKm.toFixed(1)} км`;
+      document.getElementById('sar-table-summary').textContent =
+        `Всего: ${data.totalDist.toFixed(1)} км • ${formatTimeHMS(data.totalTimeSec)}`;
+
+      const tbody = document.getElementById('sar-tbody');
+      tbody.innerHTML = '';
+      data.legs.forEach((l, idx) => {
+        const sign = l.da > 0.05 ? '+' : '';
+        const tr = document.createElement('tr');
+        tr.className = 'hover:bg-cockpit-850/70 transition';
+        tr.innerHTML = `
+          <td class="py-2 px-2.5 text-slate-400">${idx + 1}</td>
+          <td class="py-2 px-2 font-sans text-slate-100">${escapeHtml(l.type)}</td>
+          <td class="py-2 px-2 text-right text-slate-200">${String(Math.round(l.track)).padStart(3, '0')}°</td>
+          <td class="py-2 px-2 text-right font-semibold text-cyanHud">${String(Math.round(l.mh)).padStart(3, '0')}°</td>
+          <td class="py-2 px-2 text-right text-amberHud">${sign}${l.da.toFixed(1)}°</td>
+          <td class="py-2 px-2 text-right font-semibold text-greenHud">${l.gs > 0 ? Math.round(l.gs) : '—'}</td>
+          <td class="py-2 px-2 text-right text-slate-300">${l.dist.toFixed(1)}</td>
+          <td class="py-2 px-2 text-right text-slate-100">${formatTimeShort(l.legSec)}</td>
+          <td class="py-2 px-2 text-right text-amberHud font-semibold">${l.turnAngle > 0 ? l.lurKm.toFixed(2) : '—'}</td>
+          <td class="py-2 px-2 text-right text-cyanHud font-semibold">${l.turnAngle > 0 ? `${Math.round(l.lurSec)} с` : 'ФИНИШ'}</td>
+          <td class="py-2 px-2.5 text-right text-slate-400">${formatTimeHMS(l.cumTimeSec)}</td>
+        `;
+        tbody.appendChild(tr);
+      });
+
+      renderSarSvg(data.legs, p);
+    }
+
+    function renderSarSvg(legs, p) {
+      const svg = document.getElementById('sar-svg');
+      const W = 420;
+      const H = 260;
+      const pad = 34;
+
+      if (!legs.length) {
+        svg.innerHTML = '';
+        return;
+      }
+
+      const pts = [{ x: 0, y: 0 }];
+      let cx = 0;
+      let cy = 0;
+      legs.forEach((l) => {
+        const rad = deg2rad(l.track);
+        cx += l.dist * Math.sin(rad);
+        cy += l.dist * Math.cos(rad);
+        pts.push({ x: cx, y: cy });
+      });
+
+      const minX = Math.min(...pts.map((pt) => pt.x));
+      const maxX = Math.max(...pts.map((pt) => pt.x));
+      const minY = Math.min(...pts.map((pt) => pt.y));
+      const maxY = Math.max(...pts.map((pt) => pt.y));
+      const spanX = Math.max(5, maxX - minX);
+      const spanY = Math.max(5, maxY - minY);
+      const scale = Math.min((W - pad * 2) / spanX, (H - pad * 2) / spanY);
+
+      const tx = (x) => pad + (x - minX) * scale + ((W - pad * 2) - spanX * scale) / 2;
+      const ty = (y) => H - pad - (y - minY) * scale - ((H - pad * 2) - spanY * scale) / 2;
+
+      const polyPts = pts.map((pt) => `${tx(pt.x).toFixed(1)},${ty(pt.y).toFixed(1)}`).join(' ');
+      const sx = tx(pts[0].x);
+      const sy = ty(pts[0].y);
+      const ex = tx(pts[pts.length - 1].x);
+      const ey = ty(pts[pts.length - 1].y);
+
+      let labelsHtml = '';
+      for (let i = 0; i < legs.length; i++) {
+        const p1 = pts[i];
+        const p2 = pts[i + 1];
+        const x1 = tx(p1.x), y1 = ty(p1.y);
+        const x2 = tx(p2.x), y2 = ty(p2.y);
+        const segLenPx = Math.hypot(x2 - x1, y2 - y1);
+        const mx = (x1 + x2) / 2;
+        const my = (y1 + y2) / 2;
+        const l = legs[i];
+
+        if (segLenPx >= 78) {
+          const text = `#${i + 1} · ${l.dist.toFixed(1)}км · ${String(Math.round(l.track)).padStart(3, '0')}°`;
+          const boxW = Math.max(74, text.length * 4.8);
+          const lx = Math.max(boxW / 2 + 6, Math.min(W - boxW / 2 - 6, mx));
+          const ly = Math.max(12, Math.min(H - 12, my));
+          labelsHtml += `
+            <g>
+              <rect x="${(lx - boxW / 2).toFixed(1)}" y="${(ly - 7).toFixed(1)}" width="${boxW.toFixed(1)}" height="14" rx="3" fill="#070a0f" opacity="0.9" stroke="#253143" stroke-width="0.7" />
+              <text x="${lx.toFixed(1)}" y="${(ly + 2.4).toFixed(1)}" text-anchor="middle" font-size="7.4" font-family="JetBrains Mono" fill="#e2e8f0">
+                ${text}
+              </text>
+            </g>
+          `;
+        } else {
+          labelsHtml += `
+            <circle cx="${mx.toFixed(1)}" cy="${my.toFixed(1)}" r="6.5" fill="#070a0f" stroke="#253143" stroke-width="0.8" opacity="0.94" />
+            <text x="${mx.toFixed(1)}" y="${(my + 2.5).toFixed(1)}" text-anchor="middle" font-size="7.2" font-family="JetBrains Mono" font-weight="600" fill="#f59e0b">${i + 1}</text>
+          `;
+        }
+      }
+
+      const wToDeg = norm360(Number(p.windFromDeg) + 180);
+
+      svg.innerHTML = `
+        <defs>
+          <pattern id="sarGrid" width="24" height="24" patternUnits="userSpaceOnUse">
+            <path d="M 24 0 L 0 0 0 24" fill="none" stroke="#16202e" stroke-width="0.8"/>
+          </pattern>
+        </defs>
+        <rect width="${W}" height="${H}" fill="url(#sarGrid)" />
+        <polyline points="${polyPts}" fill="none" stroke="#22d3ee" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round" />
+        ${labelsHtml}
+        <circle cx="${sx.toFixed(1)}" cy="${sy.toFixed(1)}" r="5" fill="#070a0f" stroke="#10b981" stroke-width="2.2" />
+        <text x="${sx.toFixed(1)}" y="${(sy - 8).toFixed(1)}" text-anchor="middle" font-size="8.5" font-weight="700" fill="#10b981">ОТП (СТАРТ)</text>
+        <circle cx="${ex.toFixed(1)}" cy="${ey.toFixed(1)}" r="4.5" fill="#070a0f" stroke="#f59e0b" stroke-width="2" />
+        <text x="${ex.toFixed(1)}" y="${(ey + 14).toFixed(1)}" text-anchor="middle" font-size="8.5" font-weight="600" fill="#f59e0b">КОНЕЦ</text>
+
+        <g transform="translate(${W - 44}, 42)">
+          <circle r="22" fill="#0d1117" stroke="#273244" stroke-width="1.2" opacity="0.95" />
+          <text y="-13" text-anchor="middle" font-size="7" font-family="JetBrains Mono" fill="#64748b">N</text>
+          <g transform="rotate(${wToDeg})">
+            <line x1="0" y1="10" x2="0" y2="-10" stroke="#f59e0b" stroke-width="2" stroke-linecap="round" />
+            <polygon points="0,-13 -3.5,-6 3.5,-6" fill="#f59e0b" />
+          </g>
+          <text y="32" text-anchor="middle" font-size="8" font-family="JetBrains Mono" fill="#f59e0b">
+            ${Math.round(Number(p.windFromDeg) || 0)}°/${Number(p.windSpeedMs ?? 4).toFixed(1)} м/с
+          </text>
+        </g>
+      `;
+    }
+
+    // =========================================================================
+    // СИНХРОНИЗАЦИЯ ИНПУТОВ И ОБРАБОТЧИКИ СОБЫТИЙ
+    // =========================================================================
+    function syncAllInputs() {
+      const s = appState.ishr;
+      document.getElementById('ishr-inp-ias').value = s.ias;
+      document.getElementById('ishr-inp-target-time').value = s.targetTimeStr;
+      document.getElementById('ishr-inp-bank').value = s.bankDefault;
+      document.getElementById('ishr-inp-wind-dir').value = s.windDirInput;
+      document.getElementById('ishr-inp-wind-spd').value = s.windSpeedInput;
+      document.getElementById('ishr-inp-mag-var').value = s.magVar;
+
+      const t = appState.turns;
+      document.getElementById('turns-inp-speed').value = t.speedKmh;
+      document.getElementById('turns-inp-bank').value = t.bankDeg;
+      document.getElementById('turns-inp-angle').value = t.angleDeg;
+
+      const p = appState.sar;
+      document.getElementById('sar-inp-ias').value = p.ias;
+      document.getElementById('sar-inp-track').value = p.trackDeg;
+      document.getElementById('sar-inp-spacing').value = p.spacingKm;
+      document.getElementById('sar-inp-size').value = p.count;
+      document.getElementById('sar-inp-wind-dir').value = p.windFromDeg;
+      document.getElementById('sar-inp-wind-spd').value = p.windSpeedMs ?? 4;
+    }
+
+    function bindAllEvents() {
+      // Переключение вкладок
+      document.querySelectorAll('.nav-tab').forEach((btn) => {
+        btn.addEventListener('click', () => switchTab(btn.dataset.tab));
+      });
+
+      // Сброс всех разделов
+      document.getElementById('btn-reset-all').addEventListener('click', () => {
+        if (!confirm('Сбросить все данные (ИШР, Развороты, ПСР) к значениям по умолчанию?')) return;
+        appState = deepClone(DEFAULT_APP);
+        saveAppState();
+        syncAllInputs();
+        switchTab(appState.activeTab);
+        showToast('Все данные сброшены к значениям по умолчанию');
+      });
+
+      // --- События ИШР ---
+      const s = appState.ishr;
+      const bindIshrInput = (id, fn) => {
+        document.getElementById(id).addEventListener('input', (e) => {
+          fn(e.target.value);
+          saveAppState();
+          renderIshr();
+        });
+      };
+
+      bindIshrInput('ishr-inp-ias', (v) => (appState.ishr.ias = Math.max(40, Number(v) || 40)));
+      bindIshrInput('ishr-inp-target-time', (v) => (appState.ishr.targetTimeStr = v));
+      bindIshrInput('ishr-inp-bank', (v) => (appState.ishr.bankDefault = Math.min(45, Math.max(5, Number(v) || 15))));
+      bindIshrInput('ishr-inp-wind-dir', (v) => (appState.ishr.windDirInput = norm360(Number(v) || 0)));
+      bindIshrInput('ishr-inp-wind-spd', (v) => (appState.ishr.windSpeedInput = Math.max(0, Number(v) || 0)));
+      bindIshrInput('ishr-inp-mag-var', (v) => (appState.ishr.magVar = Number(v) || 0));
+
+      document.getElementById('ishr-btn-clear-time').addEventListener('click', () => {
+        appState.ishr.targetTimeStr = '';
+        document.getElementById('ishr-inp-target-time').value = '';
+        saveAppState();
+        renderIshr();
+      });
+
+      document.querySelectorAll('.ishr-bank-preset').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          appState.ishr.bankDefault = Number(btn.dataset.ishrBank);
+          document.getElementById('ishr-inp-bank').value = appState.ishr.bankDefault;
+          saveAppState();
+          renderIshr();
+        });
+      });
+
+      document.getElementById('ishr-btn-wind-mode').addEventListener('click', () => {
+        const cur = appState.ishr;
+        cur.windMode = cur.windMode === 'from' ? 'to' : 'from';
+        cur.windDirInput = norm360((Number(cur.windDirInput) || 0) + 180);
+        document.getElementById('ishr-inp-wind-dir').value = cur.windDirInput;
+        saveAppState();
+        renderIshr();
+      });
+
+      document.getElementById('ishr-btn-wind-unit').addEventListener('click', () => {
+        const cur = appState.ishr;
+        if (cur.windUnit === 'kmh') {
+          cur.windUnit = 'ms';
+          cur.windSpeedInput = Number(((Number(cur.windSpeedInput) || 0) / 3.6).toFixed(1));
+        } else {
+          cur.windUnit = 'kmh';
+          cur.windSpeedInput = Number(((Number(cur.windSpeedInput) || 0) * 3.6).toFixed(1));
+        }
+        document.getElementById('ishr-inp-wind-spd').value = cur.windSpeedInput;
+        saveAppState();
+        renderIshr();
+      });
+
+      document.getElementById('ishr-btn-add-leg').addEventListener('click', () => {
+        const legs = appState.ishr.legs;
+        const last = legs[legs.length - 1];
+        const nextNum = legs.length + 1;
+        legs.push({
+          id: Date.now() + Math.random(),
+          name: `ППМ-${nextNum}`,
+          zmpu: last ? norm360((Number(last.zmpu) || 0) + 45) : 0,
+          dist: 50,
+          ias: '',
+          bank: '',
+        });
+        saveAppState();
+        renderIshr();
+        showToast(`Добавлен этап ППМ-${nextNum}`, 'success');
+      });
+
+      document.getElementById('btn-reset-ishr').addEventListener('click', () => {
+        if (!confirm('Восстановить пример маршрута ИШР? Текущие этапы будут заменены.')) return;
+        appState.ishr = deepClone(DEFAULT_ISHR);
+        saveAppState();
+        syncAllInputs();
+        renderIshr();
+        showToast('Маршрут ИШР восстановлен');
+      });
+
+      const editorTbody = document.getElementById('ishr-editor-tbody');
+      editorTbody.addEventListener('input', (e) => {
+        const inp = e.target;
+        const idx = Number(inp.dataset.idx);
+        const field = inp.dataset.field;
+        if (!field || isNaN(idx) || !appState.ishr.legs[idx]) return;
+        appState.ishr.legs[idx][field] = inp.value;
+        saveAppState();
+        renderIshrSummary(computeIshrAll());
+      });
+
+      editorTbody.addEventListener('click', (e) => {
+        const btn = e.target.closest('button[data-act]');
+        if (!btn) return;
+        const idx = Number(btn.dataset.idx);
+        const act = btn.dataset.act;
+        const legs = appState.ishr.legs;
+
+        if (act === 'del' && legs.length > 1) {
+          legs.splice(idx, 1);
+        } else if (act === 'dup') {
+          const copy = { ...legs[idx], id: Date.now() + Math.random(), name: `${legs[idx].name} (коп.)` };
+          legs.splice(idx + 1, 0, copy);
+        } else if (act === 'up' && idx > 0) {
+          [legs[idx - 1], legs[idx]] = [legs[idx], legs[idx - 1]];
+        } else if (act === 'down' && idx < legs.length - 1) {
+          [legs[idx], legs[idx + 1]] = [legs[idx + 1], legs[idx]];
+        }
+        saveAppState();
+        renderIshr();
+      });
+
+      // Модальное окно коррекции в полёте
+      document.getElementById('btn-open-inflight').addEventListener('click', openInflightModal);
+      document.getElementById('btn-close-inflight').addEventListener('click', closeInflightModal);
+      document.getElementById('btn-cancel-inflight').addEventListener('click', closeInflightModal);
+
+      ['inf-leg-select', 'inf-ias', 'inf-gs', 'inf-da', 'inf-elapsed'].forEach((id) => {
+        document.getElementById(id).addEventListener('input', updateInflightPreview);
+        document.getElementById(id).addEventListener('change', updateInflightPreview);
+      });
+
+      document.getElementById('btn-apply-inflight').addEventListener('click', () => {
+        const cur = appState.ishr;
+        const idx = Number(document.getElementById('inf-leg-select').value) || 0;
+        const ias = Number(document.getElementById('inf-ias').value) || 0;
+        const gs = Number(document.getElementById('inf-gs').value) || 0;
+        const da = Number(document.getElementById('inf-da').value) || 0;
+        const elapsedSec = parseTimeStr(document.getElementById('inf-elapsed').value);
+        const leg = cur.legs[idx];
+        const trueTrack = norm360((Number(leg.zmpu) || 0) + (Number(cur.magVar) || 0));
+        const actual = solveActualWind(trueTrack, ias, gs, da);
+
+        cur.inflight = {
+          active: true,
+          fromLegIndex: idx,
+          windFromDeg: actual.fromDeg,
+          windSpeedKmh: actual.speedKmh,
+          elapsedSec,
+          measuredIas: ias,
+          measuredGs: gs,
+          measuredDa: da,
+        };
+        saveAppState();
+        closeInflightModal();
+        renderIshr();
+        showToast(
+          `Фактический ветер ${Math.round(actual.fromDeg)}° / ${actual.speedKmh.toFixed(0)} км/ч применён с этапа #${idx + 1}`,
+          'success'
+        );
+      });
+
+      document.getElementById('ishr-btn-revert-wind').addEventListener('click', () => {
+        appState.ishr.inflight.active = false;
+        saveAppState();
+        renderIshr();
+        showToast('Выполнен откат к прогнозному ветру');
+      });
+
+      // --- События вкладки «Развороты» ---
+      const bindTurnNumeric = (id, key, min, max, fallback) => {
+        const el = document.getElementById(id);
+        el.addEventListener('input', (e) => {
+          const raw = e.target.value.trim();
+          if (raw === '') return;
+          const n = Number(raw);
+          if (isFinite(n)) {
+            appState.turns[key] = Math.min(max, Math.max(min, n));
+            saveAppState();
+            renderTurns();
+          }
+        });
+        el.addEventListener('blur', (e) => {
+          const n = Number(e.target.value);
+          const clamped = isFinite(n) && e.target.value.trim() !== '' ? Math.min(max, Math.max(min, n)) : fallback;
+          appState.turns[key] = clamped;
+          e.target.value = clamped;
+          saveAppState();
+          renderTurns();
+        });
+      };
+      bindTurnNumeric('turns-inp-speed', 'speedKmh', 30, 2000, DEFAULT_TURNS.speedKmh);
+      bindTurnNumeric('turns-inp-bank', 'bankDeg', 1, 50, DEFAULT_TURNS.bankDeg);
+      bindTurnNumeric('turns-inp-angle', 'angleDeg', 1, 360, DEFAULT_TURNS.angleDeg);
+
+      document.querySelectorAll('.turns-v-preset').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          appState.turns.speedKmh = Number(btn.dataset.turnsV);
+          saveAppState();
+          renderTurns();
+        });
+      });
+      document.querySelectorAll('.turns-g-preset').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          appState.turns.bankDeg = Number(btn.dataset.turnsG);
+          saveAppState();
+          renderTurns();
+        });
+      });
+      document.querySelectorAll('.turns-a-preset').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          appState.turns.angleDeg = Number(btn.dataset.turnsA);
+          saveAppState();
+          renderTurns();
+        });
+      });
+
+      document.querySelectorAll('[data-turns-dir]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          appState.turns.dir = btn.dataset.turnsDir;
+          saveAppState();
+          renderTurns();
+        });
+      });
+
+      document.getElementById('turns-btn-reset').addEventListener('click', () => {
+        if (!confirm('Сбросить параметры разворота к значениям по умолчанию?')) return;
+        appState.turns = deepClone(DEFAULT_TURNS);
+        saveAppState();
+        renderTurns();
+        showToast('Параметры разворота сброшены');
+      });
+
+      // --- События вкладки «ПСР» ---
+      document.querySelectorAll('[data-sar-pattern]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          appState.sar.pattern = btn.dataset.sarPattern;
+          saveAppState();
+          renderSar();
+        });
+      });
+
+      document.querySelectorAll('[data-sar-dir]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          appState.sar.dir = btn.dataset.sarDir;
+          saveAppState();
+          renderSar();
+        });
+      });
+
+      document.querySelectorAll('.sar-bank-preset').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          appState.sar.bankDeg = Number(btn.dataset.sarBank);
+          saveAppState();
+          renderSar();
+        });
+      });
+
+      const bindSarInput = (id, fn) => {
+        document.getElementById(id).addEventListener('input', (e) => {
+          fn(e.target.value);
+          saveAppState();
+          renderSar();
+        });
+      };
+
+      bindSarInput('sar-inp-ias', (v) => (appState.sar.ias = v));
+      bindSarInput('sar-inp-track', (v) => (appState.sar.trackDeg = v));
+      bindSarInput('sar-inp-spacing', (v) => (appState.sar.spacingKm = v));
+      bindSarInput('sar-inp-size', (v) => (appState.sar.count = v));
+      bindSarInput('sar-inp-wind-dir', (v) => (appState.sar.windFromDeg = v));
+      bindSarInput('sar-inp-wind-spd', (v) => (appState.sar.windSpeedMs = v));
+      bindSarInput('sar-inp-bank', (v) => (appState.sar.bankDeg = v));
+
+      document.getElementById('sar-btn-reset').addEventListener('click', () => {
+        if (!confirm('Сбросить параметры ПСР к значениям по умолчанию?')) return;
+        appState.sar = deepClone(DEFAULT_SAR);
+        saveAppState();
+        renderSar();
+        showToast('Параметры ПСР сброшены');
+      });
+
+      void s;
+    }
+
+    // --- Инициализация приложения ---
+    syncAllInputs();
+    bindAllEvents();
+    switchTab(appState.activeTab);
+  </script>
+</body>
+</html>
