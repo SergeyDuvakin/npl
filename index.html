@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=5.0, viewport-fit=cover" />
-  <title>НПЛ · Ми-8 — EFB v1.1.0</title>
+  <title>НПЛ · Ми-8 — EFB v1.1.1</title>
   <script src="./tailwind.js"></script>
   <script>
     if (typeof tailwind !== 'undefined') {
@@ -290,7 +290,7 @@
           </div>
           <div class="min-w-0 flex-1">
             <h1 class="text-sm sm:text-base font-bold tracking-wide text-slate-100 leading-tight truncate">
-              НПЛ · Ми-8 <span class="text-[11px] font-num font-normal text-cyanHud">v1.1</span>
+              НПЛ · Ми-8 <span class="text-[11px] font-num font-normal text-cyanHud">v1.1.1</span>
             </h1>
           </div>
         </div>
@@ -482,11 +482,21 @@
       </div>
 
       <!-- Опциональная точка старта (показывается при включённых координатах ППМ) -->
-      <div id="ishr-start-coord-wrap" class="hidden hud-card p-3">
-        <label class="flex flex-col gap-1">
-          <span class="text-[11px] text-cyanHud font-semibold">Координаты точки старта (аэродром / площадка вылета)</span>
-          <input id="ishr-start-coord" type="text" placeholder="55.7558, 37.6173 или 55°45.3'N 37°37.0'E" class="hud-input font-num px-2.5 text-xs" />
-        </label>
+      <div id="ishr-start-coord-wrap" class="hidden hud-card p-3 flex flex-col gap-2">
+        <div class="flex items-center justify-between gap-2">
+          <span class="text-[11px] text-cyanHud font-semibold">Координаты точки старта (аэродром / площадка)</span>
+          <span class="text-[10px] font-num text-slate-400">ГГ:ММ:СС.СС</span>
+        </div>
+        <div class="grid grid-cols-2 gap-2">
+          <label class="flex flex-col gap-0.5">
+            <span class="text-[10px] text-slate-400">Широта (ГГ:ММ:СС.СС)</span>
+            <input id="ishr-start-lat" type="text" autocomplete="off" spellcheck="false" placeholder="55:45:12.34" class="hud-input font-num px-2.5 py-1.5 text-xs" />
+          </label>
+          <label class="flex flex-col gap-0.5">
+            <span class="text-[10px] text-slate-400">Долгота (ГГ:ММ:СС.СС)</span>
+            <input id="ishr-start-lon" type="text" autocomplete="off" spellcheck="false" placeholder="37:37:03.12" class="hud-input font-num px-2.5 py-1.5 text-xs" />
+          </label>
+        </div>
       </div>
 
       <!-- РЕЖИМ КАРТОЧЕК (по умолчанию на узких экранах <640px) -->
@@ -499,7 +509,7 @@
         <div class="hud-card p-3 overflow-x-auto">
           <h3 class="text-xs font-bold uppercase text-slate-400 mb-2">Редактор этапов</h3>
           <table class="w-full text-left border-collapse">
-            <thead>
+            <thead id="ishr-editor-thead">
               <tr class="border-b border-cockpit-700 text-[10px] text-slate-400 uppercase">
                 <th class="py-1.5 px-1.5">#</th>
                 <th class="py-1.5 px-1.5">ППМ</th>
@@ -526,13 +536,15 @@
                 <th class="py-1.5 px-2 text-right">МК</th>
                 <th class="py-1.5 px-2 text-right">УС</th>
                 <th class="py-1.5 px-2 text-right">W</th>
-                <th class="py-1.5 px-2 text-right">Время</th>
+                <th class="py-1.5 px-2 text-right whitespace-nowrap">Время</th>
+                <th class="py-1.5 px-2 text-right whitespace-nowrap text-cyanHud">Σt нараст.</th>
                 <th class="py-1.5 px-2 text-right">ЛУР</th>
-                <th class="py-1.5 px-2 text-right">Ост. топл.</th>
+                <th class="py-1.5 px-2 text-right whitespace-nowrap">Ост. топл.</th>
                 <th class="py-1.5 px-2 text-right">ETA</th>
               </tr>
             </thead>
             <tbody id="ishr-results-tbody"></tbody>
+            <tfoot id="ishr-results-tfoot"></tfoot>
           </table>
         </div>
       </div>
@@ -859,7 +871,7 @@
 (function(){
 'use strict';
 // === math/geo.js ===
-// src-web/math/geo.js — Геодезия, углы, парсинг координат и форматирование времени
+// src-web/math/geo.js — Геодезия, углы, парсинг/форматирование координат (ГГ:ММ:СС.СС) и времени
 const EARTH_RADIUS_KM = 6371.0088;
 
 const deg2rad = (d) => (d * Math.PI) / 180;
@@ -878,7 +890,7 @@ function formatTimeShort(sec) {
   const s = total % 60;
   const mm = String(m).padStart(2, '0');
   const ss = String(s).padStart(2, '0');
-  return h > 0 ? `${String(h).padStart(2, '0')}:${mm}:${ss}` : `${mm}:${ss}`;
+  return h > 0 ? String(h).padStart(2, '0') + ':' + mm + ':' + ss : mm + ':' + ss;
 }
 
 function formatTimeHMS(sec) {
@@ -887,19 +899,25 @@ function formatTimeHMS(sec) {
   const h = Math.floor(total / 3600);
   const m = Math.floor((total % 3600) / 60);
   const s = total % 60;
-  return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
+  return String(h).padStart(2, '0') + ':' + String(m).padStart(2, '0') + ':' + String(s).padStart(2, '0');
 }
 
 function formatClockHM(epochMs) {
   if (!isFinite(epochMs)) return '--:--';
   const d = new Date(epochMs);
-  return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+  return String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0');
 }
 
 function formatClockHMS(epochMs) {
   if (!isFinite(epochMs)) return '--:--:--';
   const d = new Date(epochMs);
-  return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}:${String(d.getSeconds()).padStart(2, '0')}`;
+  return (
+    String(d.getHours()).padStart(2, '0') +
+    ':' +
+    String(d.getMinutes()).padStart(2, '0') +
+    ':' +
+    String(d.getSeconds()).padStart(2, '0')
+  );
 }
 
 function parseTimeStr(str) {
@@ -912,31 +930,120 @@ function parseTimeStr(str) {
   return null;
 }
 
-function parseSingleCoordPart(raw) {
-  const s = raw.trim().toUpperCase().replace(/,/g, '.');
-  if (!s) return null;
-  const hemiMatch = s.match(/[NSEWСЮВЗ]/);
-  const hemi = hemiMatch ? hemiMatch[0] : null;
-  const sign = (hemi === 'S' || hemi === 'W' || hemi === 'Ю' || hemi === 'З' || s.startsWith('-')) ? -1 : 1;
-  const nums = s.match(/\d+(?:\.\d+)?/g);
-  if (!nums || nums.length === 0) return null;
-  let val = 0;
-  if (nums.length === 1) {
-    val = parseFloat(nums[0]);
-  } else if (nums.length === 2) {
-    val = parseFloat(nums[0]) + parseFloat(nums[1]) / 60;
-  } else {
-    val = parseFloat(nums[0]) + parseFloat(nums[1]) / 60 + parseFloat(nums[2]) / 3600;
-  }
-  if (!isFinite(val)) return null;
-  return sign * val;
+/**
+ * Форматирует десятичные градусы в строку ГГ:ММ:СС.СС (например 55:45:12.34, 37:37:03.12).
+ * Корректно переносит переполнение секунд (60.00 -> +1 минута, 60 минут -> +1 градус).
+ * Для отрицательных значений добавляет знак '-'.
+ */
+function formatDms(deg, axis = 'lat') {
+  if (deg === null || deg === undefined || deg === '') return '';
+  const num = Number(deg);
+  if (!isFinite(num)) return '';
+  const maxAbs = axis === 'lon' ? 180 : 90;
+  if (Math.abs(num) > maxAbs) return '';
+
+  const totalCentisec = Math.round(Math.abs(num) * 3600 * 100);
+  const sign = num < 0 && totalCentisec > 0 ? '-' : '';
+  const d = Math.floor(totalCentisec / 360000);
+  const remAfterDeg = totalCentisec % 360000;
+  const m = Math.floor(remAfterDeg / 6000);
+  const cs = remAfterDeg % 6000;
+  const secInt = Math.floor(cs / 100);
+  const secFrac = cs % 100;
+
+  const dd = String(d).padStart(2, '0');
+  const mm = String(m).padStart(2, '0');
+  const ss = String(secInt).padStart(2, '0') + '.' + String(secFrac).padStart(2, '0');
+  return sign + dd + ':' + mm + ':' + ss;
 }
 
 /**
- * Парсер координат ППМ:
+ * Парсит одиночную координату в десятичные градусы:
+ * - Основной формат: ГГ:ММ:СС.СС, ГГ:ММ:СС, ГГ:ММ.ММ (напр. 55:45:12.34, -37:37:03.12)
+ * - Разделители: :, °, ', ′, ", ″, пробелы
+ * - Опциональные полушария: С/Ю/В/З, N/S/E/W (спереди или сзади)
+ * - Обратная совместимость: десятичные числа и строки (55.7534)
+ * Валидирует диапазоны: lat [-90, 90], lon [-180, 180], минуты < 60, секунды < 60.
+ */
+function parseDms(value, axis = 'lat') {
+  const maxAbs = axis === 'lon' ? 180 : 90;
+  if (value === null || value === undefined) return null;
+  if (typeof value === 'number') {
+    if (!isFinite(value) || Math.abs(value) > maxAbs) return null;
+    return value === 0 ? 0 : value;
+  }
+  if (typeof value !== 'string') return null;
+
+  let s = value.trim();
+  if (!s) return null;
+
+  // Проверяем полушария (только допустимые для оси, максимум одно)
+  const hemiMatches = s.toUpperCase().match(/[NSEWСЮВЗ]/g);
+  if (hemiMatches && hemiMatches.length > 1) return null;
+  const hemi = hemiMatches ? hemiMatches[0] : null;
+  if (hemi) {
+    const isLatHemi = hemi === 'N' || hemi === 'S' || hemi === 'С' || hemi === 'Ю';
+    const isLonHemi = hemi === 'E' || hemi === 'W' || hemi === 'В' || hemi === 'З';
+    if (axis === 'lat' && !isLatHemi) return null;
+    if (axis === 'lon' && !isLonHemi) return null;
+    if (!/^[NSEWСЮВЗ]/i.test(s) && !/[NSEWСЮВЗ]$/i.test(s)) return null;
+    s = s.replace(/^[NSEWСЮВЗ]\s*/i, '').replace(/\s*[NSEWСЮВЗ]$/i, '').trim();
+  }
+
+  // Обработка знака
+  let sign = 1;
+  if (s.startsWith('-')) {
+    sign = -1;
+    s = s.slice(1).trim();
+  } else if (s.startsWith('+')) {
+    s = s.slice(1).trim();
+  }
+  if (hemi === 'S' || hemi === 'W' || hemi === 'Ю' || hemi === 'З') {
+    sign = -1;
+  }
+
+  // Заменяем десятичную запятую на точку и проверяем на недопустимые символы
+  s = s.replace(/,/g, '.');
+  if (/[^0-9.:°'′"″\s]/.test(s)) return null;
+
+  const cleaned = s.replace(/[°'′"″]/g, ' ').replace(/:/g, ' ').trim();
+  if (!cleaned) return null;
+  const parts = cleaned.split(/\s+/);
+  if (parts.length < 1 || parts.length > 3) return null;
+
+  for (const p of parts) {
+    if (!/^\d+(?:\.\d+)?$/.test(p)) return null;
+  }
+
+  let val = 0;
+  if (parts.length === 1) {
+    val = parseFloat(parts[0]);
+  } else if (parts.length === 2) {
+    if (parts[0].includes('.')) return null;
+    const d = parseInt(parts[0], 10);
+    const m = parseFloat(parts[1]);
+    if (m < 0 || m >= 60) return null;
+    val = d + m / 60;
+  } else {
+    if (parts[0].includes('.') || parts[1].includes('.')) return null;
+    const d = parseInt(parts[0], 10);
+    const m = parseInt(parts[1], 10);
+    const sec = parseFloat(parts[2]);
+    if (m < 0 || m >= 60 || sec < 0 || sec >= 60) return null;
+    val = d + m / 60 + sec / 3600;
+  }
+
+  if (!isFinite(val) || val > maxAbs) return null;
+  const result = sign * val;
+  return result === 0 ? 0 : result;
+}
+
+/**
+ * Парсер пары координат ППМ (для обратной совместимости со строковым полем coord):
+ * - ГГ:ММ:СС.СС: "55:45:12.34, 37:37:03.12" или "55:45:12.34 37:37:03.12"
  * - Десятичные: "55.7558, 37.6173" или "55.7558 37.6173"
  * - Авиационные DMM/DMS: "55°45.3'N 37°37.0'E", "55°45'18\"N 37°37'02\"E", "N55 45.3 E037 37.0"
- * - Четыре числа: "55 45.3 37 37.0" (градусы минуты широты, градусы минуты долготы)
+ * - Четыре/шесть чисел через пробел: "55 45.3 37 37.0"
  */
 function parseCoords(str) {
   if (!str || typeof str !== 'string') return null;
@@ -947,50 +1054,47 @@ function parseCoords(str) {
   if (cleaned.includes(',') || cleaned.includes(';')) {
     const parts = cleaned.split(/[;,]+/).map((x) => x.trim()).filter(Boolean);
     if (parts.length === 2) {
-      const lat = parseSingleCoordPart(parts[0]);
-      const lon = parseSingleCoordPart(parts[1]);
-      if (lat !== null && lon !== null && Math.abs(lat) <= 90 && Math.abs(lon) <= 180) {
+      const lat = parseDms(parts[0], 'lat');
+      const lon = parseDms(parts[1], 'lon');
+      if (lat !== null && lon !== null) {
         return { lat, lon };
       }
     }
   }
 
   // 2. Явные полушария N/S и E/W (или С/Ю и В/З)
-  const hemiRegex = /([NSEWСЮВЗ]?\s*-?\d+(?:[.,]\d+)?(?:°|\s+\d+(?:[.,]\d+)?['′]?(?:\s*\d+(?:[.,]\d+)?["″]?)?)?\s*[NSEWСЮВЗ]?)/gi;
-  const hasHemi = /[NSEWСЮВЗ]/i.test(cleaned);
-  if (hasHemi) {
-    // Разбиваем по границе между первой и второй координатой (после N/S/С/Ю или перед E/W/В/З)
+  if (/[NSEWСЮВЗ]/i.test(cleaned)) {
     const splitAfterHemi = cleaned.match(/^(.+?[NSСЮ])\s+(.+)$/i) || cleaned.match(/^(.+?)\s+([EWВЗ].+)$/i);
     if (splitAfterHemi) {
-      const lat = parseSingleCoordPart(splitAfterHemi[1]);
-      const lon = parseSingleCoordPart(splitAfterHemi[2]);
-      if (lat !== null && lon !== null && Math.abs(lat) <= 90 && Math.abs(lon) <= 180) {
+      const lat = parseDms(splitAfterHemi[1], 'lat');
+      const lon = parseDms(splitAfterHemi[2], 'lon');
+      if (lat !== null && lon !== null) {
         return { lat, lon };
       }
     }
   }
 
-  // 3. Просто числа через пробел: 2 числа (десятичные), 4 числа (DMM), 6 чисел (DMS)
+  // 3. Два токена через пробел (например "55:45:12.34 37:37:03.12" или "55.7558 37.6173")
+  const spaceParts = cleaned.split(/\s+/);
+  if (spaceParts.length === 2) {
+    const lat = parseDms(spaceParts[0], 'lat');
+    const lon = parseDms(spaceParts[1], 'lon');
+    if (lat !== null && lon !== null) {
+      return { lat, lon };
+    }
+  }
+
+  // 4. Просто числа через пробел: 4 числа (DMM) или 6 чисел (DMS)
   const tokens = cleaned.replace(/,/g, '.').match(/-?\d+(?:\.\d+)?/g);
   if (!tokens) return null;
-  let lat = null;
-  let lon = null;
-  if (tokens.length === 2) {
-    lat = parseFloat(tokens[0]);
-    lon = parseFloat(tokens[1]);
-  } else if (tokens.length === 4) {
-    const s1 = tokens[0].startsWith('-') ? -1 : 1;
-    const s2 = tokens[2].startsWith('-') ? -1 : 1;
-    lat = s1 * (Math.abs(parseFloat(tokens[0])) + parseFloat(tokens[1]) / 60);
-    lon = s2 * (Math.abs(parseFloat(tokens[2])) + parseFloat(tokens[3]) / 60);
+  if (tokens.length === 4) {
+    const lat = parseDms(tokens[0] + ':' + tokens[1], 'lat');
+    const lon = parseDms(tokens[2] + ':' + tokens[3], 'lon');
+    if (lat !== null && lon !== null) return { lat, lon };
   } else if (tokens.length === 6) {
-    const s1 = tokens[0].startsWith('-') ? -1 : 1;
-    const s2 = tokens[3].startsWith('-') ? -1 : 1;
-    lat = s1 * (Math.abs(parseFloat(tokens[0])) + parseFloat(tokens[1]) / 60 + parseFloat(tokens[2]) / 3600);
-    lon = s2 * (Math.abs(parseFloat(tokens[3])) + parseFloat(tokens[4]) / 60 + parseFloat(tokens[5]) / 3600);
-  }
-  if (lat !== null && lon !== null && isFinite(lat) && isFinite(lon) && Math.abs(lat) <= 90 && Math.abs(lon) <= 180) {
-    return { lat, lon };
+    const lat = parseDms(tokens[0] + ':' + tokens[1] + ':' + tokens[2], 'lat');
+    const lon = parseDms(tokens[3] + ':' + tokens[4] + ':' + tokens[5], 'lon');
+    if (lat !== null && lon !== null) return { lat, lon };
   }
   return null;
 }
@@ -1294,7 +1398,7 @@ function computeFuelAndPnr({
 }
 
 // === math/ishr.js ===
-// src-web/math/ishr.js — Расчёт маршрута ИШР, координат ППМ, топлива, PNR, обратного маршрута и ETA
+// src-web/math/ishr.js — Расчёт маршрута ИШР, координат ППМ (ГГ:ММ:СС.СС), нарастающего времени, топлива, PNR, обратного маршрута и ETA
 
 
 
@@ -1343,12 +1447,35 @@ function getEffectiveLegWind(ishr, leg, index, forecastWind) {
 }
 
 /**
+ * Извлекает { lat, lon } из отдельной точки маршрута:
+ * 1) Сначала из lat/lon (числа или строки ГГ:ММ:СС.СС / десятичные)
+ * 2) При отсутствии — обратная совместимость со строковым полем coord (v1.1.0)
+ */
+function resolvePointCoords(latVal, lonVal, legacyCoordStr = '') {
+  const hasLat = latVal !== null && latVal !== undefined && latVal !== '';
+  const hasLon = lonVal !== null && lonVal !== undefined && lonVal !== '';
+  if (hasLat && hasLon) {
+    const lat = parseDms(latVal, 'lat');
+    const lon = parseDms(lonVal, 'lon');
+    if (lat !== null && lon !== null) {
+      return { lat, lon };
+    }
+  }
+  if (legacyCoordStr) {
+    return parseCoords(legacyCoordStr);
+  }
+  return null;
+}
+
+/**
  * Авторасчёт ЗМПУ и дистанции из координат (если заданы валидные координаты начала и конца этапа).
  */
 function resolveLegGeometry(ishr, leg, index, magVar) {
-  const prevCoordStr = index === 0 ? ishr.startCoord : ishr.legs[index - 1]?.coord;
-  const p1 = parseCoords(prevCoordStr || '');
-  const p2 = parseCoords(leg.coord || '');
+  const p1 =
+    index === 0
+      ? resolvePointCoords(ishr.startLat, ishr.startLon, ishr.startCoord)
+      : resolvePointCoords(ishr.legs[index - 1]?.lat, ishr.legs[index - 1]?.lon, ishr.legs[index - 1]?.coord);
+  const p2 = resolvePointCoords(leg.lat, leg.lon, leg.coord);
   if (p1 && p2) {
     const dist = haversineDistKm(p1, p2);
     const zmpu = magneticTrackDeg(p1, p2, magVar);
@@ -1428,6 +1555,8 @@ function computeIshrAll(ishr) {
     const legTimeSec = nav.gs > 0 ? (dist / nav.gs) * 3600 : Infinity;
     totalDist += dist;
     if (isFinite(legTimeSec)) totalTimeSec += legTimeSec;
+    const cumTimeSec = totalTimeSec;
+    const cumTimeMin = isFinite(cumTimeSec) ? cumTimeSec / 60 : Infinity;
 
     let turnAngle = 0;
     let turnDir = '';
@@ -1461,7 +1590,8 @@ function computeIshrAll(ishr) {
       dist,
       fromCoords,
       legTimeSec,
-      cumTimeSec: totalTimeSec,
+      cumTimeSec,
+      cumTimeMin,
       turnAngle,
       turnDir,
       bankDeg,
@@ -1569,6 +1699,7 @@ function computeIshrAll(ishr) {
     results,
     totalDist,
     totalTimeSec,
+    totalTimeMin: isFinite(totalTimeSec) ? totalTimeSec / 60 : Infinity,
     avgGs,
     avgGsBack,
     fuel,
@@ -1585,15 +1716,18 @@ function computeIshrAll(ishr) {
  * Обратный маршрут в один тап:
  * - Переворачивает порядок этапов
  * - Меняет ЗМПУ каждого этапа на (ЗМПУ + 180) % 360
- * - Переворачивает цепочку координат (startCoord <-> последний ППМ)
+ * - Переворачивает цепочку координат (точка старта <-> последний ППМ)
  */
 function reverseIshrRoute(ishr) {
   const legs = ishr.legs || [];
   if (legs.length === 0) return ishr;
 
-  // Цепочка координат: [startCoord, leg0.coord, leg1.coord, ..., legN-1.coord]
-  const coordChain = [ishr.startCoord || '', ...legs.map((l) => l.coord || '')];
-  const revCoords = coordChain.slice().reverse();
+  // Цепочка координат: [start, leg0, leg1, ..., legN-1]
+  const pointChain = [
+    { lat: ishr.startLat ?? null, lon: ishr.startLon ?? null, coord: ishr.startCoord || '' },
+    ...legs.map((l) => ({ lat: l.lat ?? null, lon: l.lon ?? null, coord: l.coord || '' })),
+  ];
+  const revPoints = pointChain.slice().reverse();
 
   const revLegs = legs
     .slice()
@@ -1602,12 +1736,16 @@ function reverseIshrRoute(ishr) {
       ...leg,
       id: idx + 1,
       zmpu: norm360((Number(leg.zmpu) || 0) + 180),
-      coord: revCoords[idx + 1] || '',
+      lat: revPoints[idx + 1].lat,
+      lon: revPoints[idx + 1].lon,
+      coord: revPoints[idx + 1].coord,
     }));
 
   return {
     ...ishr,
-    startCoord: revCoords[0] || '',
+    startLat: revPoints[0].lat,
+    startLon: revPoints[0].lon,
+    startCoord: revPoints[0].coord,
     legs: revLegs,
   };
 }
@@ -1766,6 +1904,7 @@ function computeSarLegs(p) {
 
 // === ui/state.js ===
 // src-web/ui/state.js — Состояние приложения, localStorage, Wake Lock, AndroidBridge и утилиты UI
+
 const STORAGE_KEY = 'npl_mi8_state_v110';
 const ROUTES_STORAGE_KEY = 'npl_mi8_saved_routes_v1';
 const NIGHT_STORAGE_KEY = 'npl_mi8_night_hud_v1';
@@ -1793,6 +1932,8 @@ const DEFAULT_ISHR = {
   bankDefault: 15,
   magVar: 4,
   targetTimeStr: '01:05:00',
+  startLat: null,
+  startLon: null,
   startCoord: '',
   showCoords: false,
   viewMode: 'auto', // 'auto' | 'cards' | 'table'
@@ -1823,10 +1964,10 @@ const DEFAULT_ISHR = {
     measuredDa: 0,
   },
   legs: [
-    { id: 1, name: 'ППМ-1 (Точка А)', zmpu: 45, dist: 54, ias: '', bank: '', windDir: '', windSpd: '', coord: '' },
-    { id: 2, name: 'ППМ-2 (Маяк)', zmpu: 120, dist: 62, ias: '', bank: '', windDir: '', windSpd: '', coord: '' },
-    { id: 3, name: 'ППМ-3 (Площадка)', zmpu: 215, dist: 48, ias: '', bank: '', windDir: '', windSpd: '', coord: '' },
-    { id: 4, name: 'ППМ-4 (Аэродром)', zmpu: 305, dist: 44, ias: '', bank: '', windDir: '', windSpd: '', coord: '' },
+    { id: 1, name: 'ППМ-1 (Точка А)', zmpu: 45, dist: 54, ias: '', bank: '', windDir: '', windSpd: '', lat: null, lon: null, coord: '' },
+    { id: 2, name: 'ППМ-2 (Маяк)', zmpu: 120, dist: 62, ias: '', bank: '', windDir: '', windSpd: '', lat: null, lon: null, coord: '' },
+    { id: 3, name: 'ППМ-3 (Площадка)', zmpu: 215, dist: 48, ias: '', bank: '', windDir: '', windSpd: '', lat: null, lon: null, coord: '' },
+    { id: 4, name: 'ППМ-4 (Аэродром)', zmpu: 305, dist: 44, ias: '', bank: '', windDir: '', windSpd: '', lat: null, lon: null, coord: '' },
   ],
 };
 
@@ -1863,6 +2004,54 @@ const DEFAULT_APP = {
   sar: deepClone(DEFAULT_SAR),
 };
 
+/**
+ * Нормализация координат ИШР (обратная совместимость с v1.1.0:
+ * переносит строковый startCoord / leg.coord и строковые lat/lon в числа градусов).
+ */
+function normalizeIshrCoords(ishr) {
+  if (!ishr || typeof ishr !== 'object') return ishr;
+
+  let startLat = ishr.startLat !== undefined && ishr.startLat !== null && ishr.startLat !== '' ? parseDms(ishr.startLat, 'lat') : null;
+  let startLon = ishr.startLon !== undefined && ishr.startLon !== null && ishr.startLon !== '' ? parseDms(ishr.startLon, 'lon') : null;
+  if ((startLat === null || startLon === null) && ishr.startCoord) {
+    const parsed = parseCoords(ishr.startCoord);
+    if (parsed) {
+      if (startLat === null) startLat = parsed.lat;
+      if (startLon === null) startLon = parsed.lon;
+    }
+  }
+  ishr.startLat = startLat;
+  ishr.startLon = startLon;
+
+  if (Array.isArray(ishr.legs)) {
+    ishr.legs = ishr.legs.map((l, idx) => {
+      let lat = l.lat !== undefined && l.lat !== null && l.lat !== '' ? parseDms(l.lat, 'lat') : null;
+      let lon = l.lon !== undefined && l.lon !== null && l.lon !== '' ? parseDms(l.lon, 'lon') : null;
+      if ((lat === null || lon === null) && l.coord) {
+        const parsed = parseCoords(l.coord);
+        if (parsed) {
+          if (lat === null) lat = parsed.lat;
+          if (lon === null) lon = parsed.lon;
+        }
+      }
+      return {
+        id: l.id ?? idx + 1,
+        name: l.name ?? `ППМ-${idx + 1}`,
+        zmpu: l.zmpu ?? 0,
+        dist: l.dist ?? 10,
+        ias: l.ias ?? '',
+        bank: l.bank ?? '',
+        windDir: l.windDir ?? '',
+        windSpd: l.windSpd ?? '',
+        lat,
+        lon,
+        coord: l.coord ?? '',
+      };
+    });
+  }
+  return ishr;
+}
+
 function loadAppState() {
   try {
     const raw = localStorage.getItem(STORAGE_KEY) || localStorage.getItem('mi8_efb_state_v1');
@@ -1876,18 +2065,9 @@ function loadAppState() {
       inflight: { ...deepClone(DEFAULT_ISHR.inflight), ...(parsed.ishr?.inflight || {}) },
     };
     if (Array.isArray(parsed.ishr?.legs) && parsed.ishr.legs.length > 0) {
-      mergedIshr.legs = parsed.ishr.legs.map((l, idx) => ({
-        id: l.id ?? idx + 1,
-        name: l.name ?? `ППМ-${idx + 1}`,
-        zmpu: l.zmpu ?? 0,
-        dist: l.dist ?? 10,
-        ias: l.ias ?? '',
-        bank: l.bank ?? '',
-        windDir: l.windDir ?? '',
-        windSpd: l.windSpd ?? '',
-        coord: l.coord ?? '',
-      }));
+      mergedIshr.legs = parsed.ishr.legs;
     }
+    normalizeIshrCoords(mergedIshr);
     return {
       activeTab: ['ishr', 'windpad', 'turns', 'sar'].includes(parsed.activeTab) ? parsed.activeTab : 'ishr',
       ishr: mergedIshr,
@@ -2765,7 +2945,7 @@ function formatRouteSummaryText(ishr) {
   data.results.forEach((r, idx) => {
     const wNote = r.isLegWind ? ` [вет. ${Math.round(r.wind.fromDeg)}°/${r.wind.speedMs.toFixed(1)}м/с]` : '';
     lines.push(
-      `${idx + 1}. ${r.leg.name || 'ППМ'}: ЗМПУ ${String(Math.round(r.zmpu)).padStart(3, '0')}° → МК ${String(Math.round(r.mhDeg)).padStart(3, '0')}° | W ${r.gs.toFixed(0)} | S ${r.dist.toFixed(1)} км | t ${formatTimeShort(r.legTimeSec)} | Ост. ${r.fuelRemL.toFixed(0)} л${wNote}`
+      `${idx + 1}. ${r.leg.name || 'ППМ'}: ЗМПУ ${String(Math.round(r.zmpu)).padStart(3, '0')}° → МК ${String(Math.round(r.mhDeg)).padStart(3, '0')}° | W ${r.gs.toFixed(0)} | S ${r.dist.toFixed(1)} км | t ${formatTimeShort(r.legTimeSec)} | Σt ${formatTimeShort(r.cumTimeSec)} | Ост. ${r.fuelRemL.toFixed(0)} л${wNote}`
     );
   });
   return lines.join('\n');
@@ -2848,7 +3028,7 @@ function bindRoutesModal(appState, onRouteLoaded) {
       const idx = Number(loadBtn.dataset.routeLoad);
       const rt = routes[idx];
       if (rt && rt.ishr) {
-        appState.ishr = deepClone(rt.ishr);
+        appState.ishr = normalizeIshrCoords(deepClone(rt.ishr));
         saveAppState(appState);
         onRouteLoaded();
         closeModal();
@@ -2876,7 +3056,7 @@ function bindRoutesModal(appState, onRouteLoaded) {
   });
 
   document.getElementById('btn-export-route-json')?.addEventListener('click', async () => {
-    const payload = JSON.stringify({ nplVersion: '1.1.0', ishr: appState.ishr }, null, 2);
+    const payload = JSON.stringify({ nplVersion: '1.1.1', ishr: appState.ishr }, null, 2);
     const how = await shareTextNativeOrClipboard('НПЛ Ми-8 — JSON маршрута', payload);
     if (how === 'android' || how === 'webshare') showToast('JSON передан в меню отправки', 'success');
     else if (how === 'clipboard') showToast('JSON маршрута скопирован в буфер', 'success');
@@ -2895,7 +3075,7 @@ function bindRoutesModal(appState, onRouteLoaded) {
       if (!candidate || !Array.isArray(candidate.legs) || candidate.legs.length === 0) {
         throw new Error('Нет этапов маршрута');
       }
-      appState.ishr = { ...deepClone(appState.ishr), ...candidate };
+      appState.ishr = normalizeIshrCoords({ ...deepClone(appState.ishr), ...candidate });
       saveAppState(appState);
       if (importTa) importTa.value = '';
       onRouteLoaded();
@@ -3007,7 +3187,7 @@ function bindInflightModal(appState, onApplied) {
 }
 
 // === ui/ishrView.js ===
-// src-web/ui/ishrView.js — Вкладка «ИШР»: топливо (л/ч) + PNR, ветер этапа, таймер «Прошёл ППМ», обратный маршрут, координаты, карточки/таблица, зум SVG
+// src-web/ui/ishrView.js — Вкладка «ИШР»: координаты ГГ:ММ:СС.СС, нарастание времени Σt, топливо (л/ч) + PNR, ветер этапа, таймер «Прошёл ППМ», обратный маршрут, карточки/таблица, зум SVG
 
 
 
@@ -3019,6 +3199,14 @@ function isCardMode(appState) {
   if (vm === 'cards') return true;
   if (vm === 'table') return false;
   return window.innerWidth < 640;
+}
+
+function setCoordInvalidStyle(el, invalid) {
+  if (!el) return;
+  el.classList.toggle('!border-redHud', !!invalid);
+  el.classList.toggle('ring-1', !!invalid);
+  el.classList.toggle('ring-redHud/50', !!invalid);
+  el.setAttribute('aria-invalid', invalid ? 'true' : 'false');
 }
 
 function renderIshr(appState, { skipEditorRebuild = false } = {}) {
@@ -3043,13 +3231,14 @@ function renderIshr(appState, { skipEditorRebuild = false } = {}) {
     if (cardMode) {
       renderIshrCards(appState, data);
     } else {
-      renderIshrEditorTable(appState);
+      renderIshrEditorTable(appState, data);
       renderIshrResultsTable(data);
     }
   } else {
     if (cardMode) {
       updateIshrCardMetricsInPlace(data);
     } else {
+      updateIshrCardMetricsInPlace(data);
       renderIshrResultsTable(data);
     }
   }
@@ -3216,11 +3405,11 @@ function renderIshrCards(appState, data) {
       const windBadge = r.isLegWind
         ? `<span class="px-1.5 py-0.5 rounded bg-amberHud/20 border border-amberHud/50 text-amberHud text-[10px] font-num">Ветер этапа ${Math.round(r.wind.fromDeg)}°/${r.wind.speedMs.toFixed(0)}</span>`
         : '';
-      const gpsBadge = r.fromCoords
-        ? '<span class="px-1.5 py-0.5 rounded bg-greenHud/15 border border-greenHud/40 text-greenHud text-[10px] font-num">GPS</span>'
-        : '';
+      const gpsBadge = `<span data-gps-badge="${i}" class="${r.fromCoords ? '' : 'hidden '}px-1.5 py-0.5 rounded bg-greenHud/15 border border-greenHud/40 text-greenHud text-[10px] font-num">GPS</span>`;
       const etaText = r.etaEpochMs ? `ETA ${formatClockHM(r.etaEpochMs)}` : '';
       const lurStr = r.lurValid && r.lurKm > 0 ? `${r.lurKm.toFixed(2)} км` : '—';
+      const latStr = formatDms(leg.lat, 'lat');
+      const lonStr = formatDms(leg.lon, 'lon');
 
       return `
         <div class="rounded-xl border ${borderCls} p-3 flex flex-col gap-2.5" data-card-idx="${i}">
@@ -3249,10 +3438,16 @@ function renderIshrCards(appState, data) {
           </div>
 
           ${showCoords ? `
-            <label class="flex flex-col gap-0.5">
-              <span class="text-[10px] text-slate-400">Координаты ППМ-${i + 1} (напр. 55.7558, 37.6173 или 55°45.3'N 37°37.0'E)</span>
-              <input type="text" data-leg-idx="${i}" data-field="coord" value="${escapeHtml(leg.coord || '')}" placeholder="55.7558, 37.6173" class="hud-input font-num px-2.5 py-1.5 text-xs" />
-            </label>
+            <div class="grid grid-cols-2 gap-2">
+              <label class="flex flex-col gap-0.5">
+                <span class="text-[10px] text-slate-400">Широта (ГГ:ММ:СС.СС)</span>
+                <input type="text" autocomplete="off" spellcheck="false" data-leg-idx="${i}" data-field="lat" value="${escapeHtml(latStr)}" placeholder="55:45:12.34" class="hud-input font-num px-2.5 py-1.5 text-xs" />
+              </label>
+              <label class="flex flex-col gap-0.5">
+                <span class="text-[10px] text-slate-400">Долгота (ГГ:ММ:СС.СС)</span>
+                <input type="text" autocomplete="off" spellcheck="false" data-leg-idx="${i}" data-field="lon" value="${escapeHtml(lonStr)}" placeholder="37:37:03.12" class="hud-input font-num px-2.5 py-1.5 text-xs" />
+              </label>
+            </div>
           ` : ''}
 
           <!-- Сворачиваемые индивидуальные параметры этапа (Vпр, крен, ветер этапа) -->
@@ -3297,7 +3492,8 @@ function renderIshrCards(appState, data) {
               <div class="font-num text-sm font-semibold text-amberHud" data-m="time">${formatTimeShort(r.legTimeSec)}</div>
             </div>
           </div>
-          <div class="flex items-center justify-between text-[11px] font-num text-slate-400 px-0.5" data-card-sub="${i}">
+          <div class="flex flex-wrap items-center justify-between gap-x-2 gap-y-1 text-[11px] font-num text-slate-400 px-0.5" data-card-sub="${i}">
+            <span data-m="cumtime" class="text-cyanHud font-semibold">Нараст. Σt: ${formatTimeShort(r.cumTimeSec)}</span>
             <span data-m="lur">ЛУР: ${lurStr}</span>
             <span data-m="fuel" class="${r.fuelRemL < s.fuel.anzL ? 'text-amberHud' : 'text-slate-300'}">−${r.fuelBurnL.toFixed(0)} л · Ост. ${r.fuelRemL.toFixed(0)} л</span>
             ${etaText ? `<span class="text-cyanHud" data-m="eta">${etaText}</span>` : '<span data-m="eta"></span>'}
@@ -3312,6 +3508,38 @@ function updateIshrCardMetricsInPlace(data) {
   data.results.forEach((r, i) => {
     const mBox = document.querySelector(`[data-card-metrics="${i}"]`);
     const subBox = document.querySelector(`[data-card-sub="${i}"]`);
+    const cardEl = document.querySelector(`[data-card-idx="${i}"]`);
+    if (cardEl) {
+      const badge = cardEl.querySelector(`[data-gps-badge="${i}"]`);
+      if (badge) badge.classList.toggle('hidden', !r.fromCoords);
+      const zInp = cardEl.querySelector('[data-field="zmpu"]');
+      const dInp = cardEl.querySelector('[data-field="dist"]');
+      if (zInp) {
+        zInp.readOnly = !!r.fromCoords;
+        zInp.classList.toggle('opacity-75', !!r.fromCoords);
+        if (r.fromCoords && document.activeElement !== zInp) zInp.value = String(r.zmpu);
+      }
+      if (dInp) {
+        dInp.readOnly = !!r.fromCoords;
+        dInp.classList.toggle('opacity-75', !!r.fromCoords);
+        if (r.fromCoords && document.activeElement !== dInp) dInp.value = String(r.dist);
+      }
+    }
+    const edRow = document.querySelector(`#ishr-editor-tbody tr:nth-child(${i + 1})`);
+    if (edRow) {
+      const zInp = edRow.querySelector('[data-field="zmpu"]');
+      const dInp = edRow.querySelector('[data-field="dist"]');
+      if (zInp) {
+        zInp.readOnly = !!r.fromCoords;
+        zInp.classList.toggle('opacity-75', !!r.fromCoords);
+        if (r.fromCoords && document.activeElement !== zInp) zInp.value = String(r.zmpu);
+      }
+      if (dInp) {
+        dInp.readOnly = !!r.fromCoords;
+        dInp.classList.toggle('opacity-75', !!r.fromCoords);
+        if (r.fromCoords && document.activeElement !== dInp) dInp.value = String(r.dist);
+      }
+    }
     if (mBox) {
       const setM = (k, v) => {
         const el = mBox.querySelector(`[data-m="${k}"]`);
@@ -3323,32 +3551,63 @@ function updateIshrCardMetricsInPlace(data) {
       setM('time', formatTimeShort(r.legTimeSec));
     }
     if (subBox) {
+      const cumEl = subBox.querySelector('[data-m="cumtime"]');
       const lurEl = subBox.querySelector('[data-m="lur"]');
       const fuelEl = subBox.querySelector('[data-m="fuel"]');
+      if (cumEl) cumEl.textContent = `Нараст. Σt: ${formatTimeShort(r.cumTimeSec)}`;
       if (lurEl) lurEl.textContent = `ЛУР: ${r.lurValid && r.lurKm > 0 ? r.lurKm.toFixed(2) + ' км' : '—'}`;
       if (fuelEl) fuelEl.textContent = `−${r.fuelBurnL.toFixed(0)} л · Ост. ${r.fuelRemL.toFixed(0)} л`;
     }
   });
 }
 
-function renderIshrEditorTable(appState) {
+function renderIshrEditorTable(appState, data) {
+  const thead = document.getElementById('ishr-editor-thead');
   const tbody = document.getElementById('ishr-editor-tbody');
   if (!tbody) return;
   const s = appState.ishr;
+  const showCoords = !!s.showCoords;
+
+  if (thead) {
+    thead.innerHTML = `
+      <tr class="border-b border-cockpit-700 text-[10px] text-slate-400 uppercase">
+        <th class="py-1.5 px-1.5">#</th>
+        <th class="py-1.5 px-1.5">ППМ</th>
+        <th class="py-1.5 px-1.5 text-right">ЗМПУ°</th>
+        <th class="py-1.5 px-1.5 text-right">S км</th>
+        ${showCoords ? '<th class="py-1.5 px-1.5 whitespace-nowrap">Широта (ГГ:ММ:СС.СС)</th><th class="py-1.5 px-1.5 whitespace-nowrap">Долгота (ГГ:ММ:СС.СС)</th>' : ''}
+        <th class="py-1.5 px-1.5 text-right">Vпр</th>
+        <th class="py-1.5 px-1.5 text-right">Вет°</th>
+        <th class="py-1.5 px-1.5 text-right">Вет м/с</th>
+        <th class="py-1.5 px-1"></th>
+      </tr>
+    `;
+  }
+
   tbody.innerHTML = s.legs
-    .map(
-      (leg, i) => `
+    .map((leg, i) => {
+      const r = data?.results?.[i];
+      const fromCoords = !!r?.fromCoords;
+      return `
     <tr class="border-b border-cockpit-800/80">
       <td class="py-1.5 px-1.5 font-num text-slate-400 text-xs">${i + 1}</td>
       <td class="py-1.5 px-1.5 min-w-[140px]">
         <input type="text" data-leg-idx="${i}" data-field="name" value="${escapeHtml(leg.name)}" class="hud-input w-full px-2 py-1 text-xs" />
       </td>
       <td class="py-1.5 px-1.5 min-w-[78px]">
-        <input type="number" inputmode="decimal" data-leg-idx="${i}" data-field="zmpu" value="${leg.zmpu}" class="hud-input font-num w-full px-2 py-1 text-xs text-right" />
+        <input type="number" inputmode="decimal" data-leg-idx="${i}" data-field="zmpu" value="${fromCoords ? r.zmpu : leg.zmpu}" ${fromCoords ? 'readonly' : ''} class="hud-input font-num w-full px-2 py-1 text-xs text-right ${fromCoords ? 'opacity-75' : ''}" />
       </td>
       <td class="py-1.5 px-1.5 min-w-[78px]">
-        <input type="number" inputmode="decimal" step="0.1" data-leg-idx="${i}" data-field="dist" value="${leg.dist}" class="hud-input font-num w-full px-2 py-1 text-xs text-right" />
+        <input type="number" inputmode="decimal" step="0.1" data-leg-idx="${i}" data-field="dist" value="${fromCoords ? r.dist : leg.dist}" ${fromCoords ? 'readonly' : ''} class="hud-input font-num w-full px-2 py-1 text-xs text-right ${fromCoords ? 'opacity-75' : ''}" />
       </td>
+      ${showCoords ? `
+        <td class="py-1.5 px-1.5 min-w-[116px]">
+          <input type="text" autocomplete="off" spellcheck="false" data-leg-idx="${i}" data-field="lat" value="${escapeHtml(formatDms(leg.lat, 'lat'))}" placeholder="55:45:12.34" class="hud-input font-num w-full px-2 py-1 text-xs" />
+        </td>
+        <td class="py-1.5 px-1.5 min-w-[116px]">
+          <input type="text" autocomplete="off" spellcheck="false" data-leg-idx="${i}" data-field="lon" value="${escapeHtml(formatDms(leg.lon, 'lon'))}" placeholder="37:37:03.12" class="hud-input font-num w-full px-2 py-1 text-xs" />
+        </td>
+      ` : ''}
       <td class="py-1.5 px-1.5 min-w-[72px]">
         <input type="number" inputmode="decimal" data-leg-idx="${i}" data-field="ias" value="${leg.ias}" placeholder="${s.ias}" class="hud-input font-num w-full px-2 py-1 text-xs text-right" />
       </td>
@@ -3362,13 +3621,14 @@ function renderIshrEditorTable(appState) {
         <button type="button" data-del-leg="${i}" class="min-w-[34px] min-h-[34px] rounded bg-cockpit-800 hover:bg-redHud/20 text-slate-400 hover:text-redHud text-xs cursor-pointer">✕</button>
       </td>
     </tr>
-  `
-    )
+  `;
+    })
     .join('');
 }
 
 function renderIshrResultsTable(data) {
   const tbody = document.getElementById('ishr-results-tbody');
+  const tfoot = document.getElementById('ishr-results-tfoot');
   if (!tbody) return;
   tbody.innerHTML = data.results
     .map(
@@ -3380,14 +3640,34 @@ function renderIshrResultsTable(data) {
       <td class="py-2 px-2 font-num text-right font-bold text-cyanHud">${String(Math.round(r.mhDeg)).padStart(3, '0')}°</td>
       <td class="py-2 px-2 font-num text-right text-slate-300">${r.daDeg >= 0 ? '+' : ''}${r.daDeg.toFixed(1)}°</td>
       <td class="py-2 px-2 font-num text-right text-greenHud">${r.gs.toFixed(0)}</td>
-      <td class="py-2 px-2 font-num text-right text-amberHud">${formatTimeShort(r.legTimeSec)}</td>
+      <td class="py-2 px-2 font-num text-right text-amberHud whitespace-nowrap">${formatTimeShort(r.legTimeSec)}</td>
+      <td class="py-2 px-2 font-num text-right font-semibold text-cyanHud whitespace-nowrap">${formatTimeShort(r.cumTimeSec)}</td>
       <td class="py-2 px-2 font-num text-right text-slate-300">${r.lurValid && r.lurKm > 0 ? r.lurKm.toFixed(2) : '—'}</td>
-      <td class="py-2 px-2 font-num text-right text-slate-200">${r.fuelRemL.toFixed(0)} л</td>
-      <td class="py-2 px-2 font-num text-right text-cyanHud">${r.etaEpochMs ? formatClockHM(r.etaEpochMs) : '—'}</td>
+      <td class="py-2 px-2 font-num text-right text-slate-200 whitespace-nowrap">${r.fuelRemL.toFixed(0)} л</td>
+      <td class="py-2 px-2 font-num text-right text-cyanHud whitespace-nowrap">${r.etaEpochMs ? formatClockHM(r.etaEpochMs) : '—'}</td>
     </tr>
   `
     )
     .join('');
+
+  if (tfoot) {
+    const lastEta = data.results.length > 0 ? data.results[data.results.length - 1].etaEpochMs : null;
+    tfoot.innerHTML = `
+      <tr class="border-t border-cockpit-600 bg-cockpit-900/70 font-semibold">
+        <td class="py-2 px-2 text-slate-400">Σ</td>
+        <td class="py-2 px-2 text-slate-100 whitespace-nowrap">Итого (${data.totalDist.toFixed(1)} км)</td>
+        <td class="py-2 px-2 text-right text-slate-500">—</td>
+        <td class="py-2 px-2 text-right text-slate-500">—</td>
+        <td class="py-2 px-2 text-right text-slate-500">—</td>
+        <td class="py-2 px-2 font-num text-right text-greenHud">${data.avgGs.toFixed(0)}</td>
+        <td class="py-2 px-2 font-num text-right text-amberHud whitespace-nowrap">${formatTimeShort(data.totalTimeSec)}</td>
+        <td class="py-2 px-2 font-num text-right text-cyanHud whitespace-nowrap">${formatTimeShort(data.totalTimeSec)}</td>
+        <td class="py-2 px-2 text-right text-slate-500">—</td>
+        <td class="py-2 px-2 font-num text-right text-slate-100 whitespace-nowrap">${data.fuel.remAtEndL.toFixed(0)} л</td>
+        <td class="py-2 px-2 font-num text-right text-cyanHud whitespace-nowrap">${lastEta ? formatClockHM(lastEta) : '—'}</td>
+      </tr>
+    `;
+  }
 }
 
 function renderIshrRouteSvg(appState, data) {
@@ -3492,11 +3772,59 @@ function bindIshrEvents(appState) {
     renderIshr(appState, { skipEditorRebuild: true });
   });
 
-  document.getElementById('ishr-start-coord')?.addEventListener('input', (e) => {
-    appState.ishr.startCoord = e.target.value;
-    saveAppState(appState);
-    renderIshr(appState, { skipEditorRebuild: true });
-  });
+  // Координаты точки старта (ГГ:ММ:СС.СС)
+  const bindStartCoordInput = (id, axis, prop) => {
+    const el = document.getElementById(id);
+    if (!el) return;
+    el.addEventListener('input', () => {
+      const raw = el.value.trim();
+      if (!raw) {
+        appState.ishr[prop] = null;
+        appState.ishr.startCoord = '';
+        setCoordInvalidStyle(el, false);
+        saveAppState(appState);
+        renderIshr(appState, { skipEditorRebuild: true });
+        return;
+      }
+      const parsed = parseDms(raw, axis);
+      if (parsed === null) {
+        setCoordInvalidStyle(el, true);
+        return;
+      }
+      setCoordInvalidStyle(el, false);
+      appState.ishr[prop] = parsed;
+      appState.ishr.startCoord = '';
+      saveAppState(appState);
+      renderIshr(appState, { skipEditorRebuild: true });
+    });
+    const commit = () => {
+      const raw = el.value.trim();
+      if (!raw) {
+        appState.ishr[prop] = null;
+        appState.ishr.startCoord = '';
+        setCoordInvalidStyle(el, false);
+        saveAppState(appState);
+        renderIshr(appState);
+        return;
+      }
+      const parsed = parseDms(raw, axis);
+      if (parsed === null) {
+        setCoordInvalidStyle(el, true);
+        return;
+      }
+      setCoordInvalidStyle(el, false);
+      appState.ishr[prop] = parsed;
+      appState.ishr.startCoord = '';
+      el.value = formatDms(parsed, axis);
+      saveAppState(appState);
+      renderIshr(appState, { skipEditorRebuild: true });
+    };
+    el.addEventListener('change', commit);
+    el.addEventListener('blur', commit);
+  };
+
+  bindStartCoordInput('ishr-start-lat', 'lat', 'startLat');
+  bindStartCoordInput('ishr-start-lon', 'lon', 'startLon');
 
   // Переключатель «Координаты ППМ»
   document.getElementById('btn-toggle-coords')?.addEventListener('click', () => {
@@ -3529,6 +3857,8 @@ function bindIshrEvents(appState) {
       bank: '',
       windDir: '',
       windSpd: '',
+      lat: null,
+      lon: null,
       coord: '',
     });
     saveAppState(appState);
@@ -3538,8 +3868,16 @@ function bindIshrEvents(appState) {
   // Обратный маршрут в один тап
   document.getElementById('btn-reverse-route')?.addEventListener('click', () => {
     appState.ishr = reverseIshrRoute(appState.ishr);
-    const sc = document.getElementById('ishr-start-coord');
-    if (sc) sc.value = appState.ishr.startCoord || '';
+    const sLat = document.getElementById('ishr-start-lat');
+    const sLon = document.getElementById('ishr-start-lon');
+    if (sLat) {
+      sLat.value = formatDms(appState.ishr.startLat, 'lat');
+      setCoordInvalidStyle(sLat, false);
+    }
+    if (sLon) {
+      sLon.value = formatDms(appState.ishr.startLon, 'lon');
+      setCoordInvalidStyle(sLon, false);
+    }
     saveAppState(appState);
     renderIshr(appState);
     showToast('Построен обратный маршрут (ЗМПУ ±180°)', 'success');
@@ -3554,8 +3892,31 @@ function bindIshrEvents(appState) {
     const leg = appState.ishr.legs[idx];
     if (!leg) return;
 
-    if (field === 'name' || field === 'coord') {
-      leg[field] = inp.value;
+    if (field === 'lat' || field === 'lon') {
+      const raw = inp.value.trim();
+      if (!raw) {
+        leg[field] = null;
+        leg.coord = '';
+        setCoordInvalidStyle(inp, false);
+        saveAppState(appState);
+        renderIshr(appState, { skipEditorRebuild: true });
+        return;
+      }
+      const parsed = parseDms(raw, field);
+      if (parsed === null) {
+        setCoordInvalidStyle(inp, true);
+        return;
+      }
+      setCoordInvalidStyle(inp, false);
+      leg[field] = parsed;
+      leg.coord = '';
+      saveAppState(appState);
+      renderIshr(appState, { skipEditorRebuild: true });
+      return;
+    }
+
+    if (field === 'name') {
+      leg.name = inp.value;
     } else if (field === 'ias' || field === 'bank' || field === 'windDir' || field === 'windSpd') {
       leg[field] = inp.value === '' ? '' : Number(inp.value);
     } else {
@@ -3563,6 +3924,36 @@ function bindIshrEvents(appState) {
       const v = Number(inp.value);
       if (isFinite(v)) leg[field] = v;
     }
+    saveAppState(appState);
+    renderIshr(appState, { skipEditorRebuild: true });
+  };
+
+  const handleLegCoordCommit = (e) => {
+    const inp = e.target.closest('[data-leg-idx][data-field="lat"], [data-leg-idx][data-field="lon"]');
+    if (!inp) return;
+    const idx = Number(inp.dataset.legIdx);
+    const field = inp.dataset.field;
+    const leg = appState.ishr.legs[idx];
+    if (!leg) return;
+
+    const raw = inp.value.trim();
+    if (!raw) {
+      leg[field] = null;
+      leg.coord = '';
+      setCoordInvalidStyle(inp, false);
+      saveAppState(appState);
+      renderIshr(appState, { skipEditorRebuild: true });
+      return;
+    }
+    const parsed = parseDms(raw, field);
+    if (parsed === null) {
+      setCoordInvalidStyle(inp, true);
+      return;
+    }
+    setCoordInvalidStyle(inp, false);
+    leg[field] = parsed;
+    leg.coord = '';
+    inp.value = formatDms(parsed, field);
     saveAppState(appState);
     renderIshr(appState, { skipEditorRebuild: true });
   };
@@ -3583,6 +3974,8 @@ function bindIshrEvents(appState) {
   ['ishr-cards-list', 'ishr-editor-tbody'].forEach((id) => {
     const el = document.getElementById(id);
     el?.addEventListener('input', handleLegInput);
+    el?.addEventListener('change', handleLegCoordCommit);
+    el?.addEventListener('focusout', handleLegCoordCommit);
     el?.addEventListener('click', handleLegClick);
   });
 
@@ -3655,7 +4048,8 @@ function bindIshrEvents(appState) {
 }
 
 // === ui/app.js ===
-// src-web/ui/app.js — Главная точка входа НПЛ Ми-8 v1.1.0
+// src-web/ui/app.js — Главная точка входа НПЛ Ми-8 v1.1.1
+
 
 
 
@@ -3681,7 +4075,8 @@ function syncAllInputs() {
   setVal('ishr-bank', s.bankDefault);
   setVal('ishr-magvar', s.magVar);
   setVal('ishr-target-time', s.targetTimeStr);
-  setVal('ishr-start-coord', s.startCoord || '');
+  setVal('ishr-start-lat', formatDms(s.startLat, 'lat'));
+  setVal('ishr-start-lon', formatDms(s.startLon, 'lon'));
   setVal('ishr-fuel-total', s.fuel.totalL);
   setVal('ishr-fuel-flow', s.fuel.flowLph);
   setVal('ishr-fuel-anz', s.fuel.anzL);
